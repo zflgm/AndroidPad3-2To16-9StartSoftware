@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,12 +79,13 @@ private const val RATIO_KEY = "ratio_"
 
 private data class RatioOption(val label: String, val arg: String)
 
+// arg 为 wm size 的竖屏基准尺寸（宽x高），横屏时系统自动交换宽高
 private val RATIO_OPTIONS = listOf(
     RatioOption("3:2 原生", "3:2"),
-    RatioOption("16:9", "3048x1715"),
-    RatioOption("20:9", "3048x1372"),
-    RatioOption("21:9", "3048x1300"),
-    RatioOption("22:9", "3048x1247")
+    RatioOption("16:9", "1715x3048"),
+    RatioOption("20:9", "1372x3048"),
+    RatioOption("21:9", "1300x3048"),
+    RatioOption("22:9", "1247x3048")
 )
 private val DEFAULT_RATIO = RATIO_OPTIONS[3]
 
@@ -406,7 +408,7 @@ private fun AppGridItem(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
-        Text(ratioLabel, color = Color(0xFF5B9DFF), fontSize = 10.sp)
+        RatioBadge(ratioLabel) { onLongPress(pkg) }
     }
 }
 
@@ -441,9 +443,23 @@ private fun AppListItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(ratioLabel, color = Color(0xFF5B9DFF), fontSize = 11.sp)
+            RatioBadge(ratioLabel) { onLongPress(pkg) }
         }
         Text("启动", color = Color(0xFF8B93A3), fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun RatioBadge(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .padding(top = 2.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFF1B2532))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 3.dp)
+    ) {
+        Text(label, color = Color(0xFF5B9DFF), fontSize = 10.sp)
     }
 }
 
@@ -499,7 +515,7 @@ private fun RatioDialog(
                                 if (opt.arg == "3:2") {
                                     "不修改分辨率，原生无黑边"
                                 } else {
-                                    "3048 × ${opt.arg.substringAfter('x')} 横屏"
+                                    "横屏 3048 × ${opt.arg.substringBefore('x')}"
                                 },
                                 color = Color(0xFF8B93A3),
                                 fontSize = 11.sp
