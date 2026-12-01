@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("launcher", MODE_PRIVATE) }
     private var apps by mutableStateOf<List<String>>(emptyList())
     private var isGrid by mutableStateOf(true)
+    private var ratios by mutableStateOf<Map<String, String>>(emptyMap())
     private var ratioPkg by mutableStateOf<String?>(null)
     private var ratioIsNew by mutableStateOf(false)
 
@@ -125,6 +126,9 @@ class MainActivity : ComponentActivity() {
             .split(",")
             .filter { it.isNotBlank() }
         isGrid = prefs.getBoolean("grid", true)
+        ratios = apps.associateWith { pkg ->
+            prefs.getString(RATIO_KEY + pkg, DEFAULT_RATIO.label) ?: DEFAULT_RATIO.label
+        }
 
         setContent {
             MaterialTheme(
@@ -141,7 +145,7 @@ class MainActivity : ComponentActivity() {
                     LauncherScreen(
                         apps = apps,
                         isGrid = isGrid,
-                        ratioLabelOf = ::ratioLabelFor,
+                        ratios = ratios,
                         onToggleStyle = {
                             isGrid = !isGrid
                             prefs.edit().putBoolean("grid", isGrid).apply()
@@ -176,7 +180,7 @@ class MainActivity : ComponentActivity() {
                                 ratioPkg = null
                             },
                             onPick = { opt ->
-                                prefs.edit().putString(RATIO_KEY + dialogPkg, opt.label).apply()
+                                saveRatio(dialogPkg, opt.label)
                                 ratioPkg = null
                                 toast("已设置 ${opt.label}")
                             },
@@ -196,8 +200,12 @@ class MainActivity : ComponentActivity() {
         prefs.edit().putString("apps", apps.joinToString(",")).apply()
     }
 
-    private fun ratioLabelFor(pkg: String): String =
-        prefs.getString(RATIO_KEY + pkg, DEFAULT_RATIO.label) ?: DEFAULT_RATIO.label
+    private fun ratioLabelFor(pkg: String): String = ratios[pkg] ?: DEFAULT_RATIO.label
+
+    private fun saveRatio(pkg: String, label: String) {
+        prefs.edit().putString(RATIO_KEY + pkg, label).apply()
+        ratios = ratios + (pkg to label)
+    }
 
     private fun ratioArgFor(pkg: String): String {
         val label = ratioLabelFor(pkg)
@@ -208,6 +216,7 @@ class MainActivity : ComponentActivity() {
         apps = apps - pkg
         saveApps()
         prefs.edit().remove(RATIO_KEY + pkg).apply()
+        ratios = ratios - pkg
     }
 
     private fun launchPackage(pkg: String) {
@@ -262,7 +271,7 @@ class MainActivity : ComponentActivity() {
 private fun LauncherScreen(
     apps: List<String>,
     isGrid: Boolean,
-    ratioLabelOf: (String) -> String,
+    ratios: Map<String, String>,
     onToggleStyle: () -> Unit,
     onAdd: () -> Unit,
     onLongPress: (String) -> Unit,
@@ -322,7 +331,7 @@ private fun LauncherScreen(
                     AppGridItem(
                         pm = pm,
                         pkg = pkg,
-                        ratioLabel = ratioLabelOf(pkg),
+                        ratioLabel = ratios[pkg] ?: DEFAULT_RATIO.label,
                         onLaunch = onLaunch,
                         onLongPress = onLongPress
                     )
@@ -337,7 +346,7 @@ private fun LauncherScreen(
                     AppListItem(
                         pm = pm,
                         pkg = pkg,
-                        ratioLabel = ratioLabelOf(pkg),
+                        ratioLabel = ratios[pkg] ?: DEFAULT_RATIO.label,
                         onLaunch = onLaunch,
                         onLongPress = onLongPress
                     )
