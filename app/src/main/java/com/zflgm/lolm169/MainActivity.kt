@@ -29,12 +29,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items as listItems
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,9 +44,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
@@ -70,12 +74,26 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 private const val MODULE_ACTION = "/data/adb/modules/lolm_169_auto/action.sh"
+private const val RATIO_KEY = "ratio_"
+
+private data class RatioOption(val label: String, val arg: String)
+
+private val RATIO_OPTIONS = listOf(
+    RatioOption("3:2 原生", "3:2"),
+    RatioOption("16:9", "3048x1715"),
+    RatioOption("20:9", "3048x1372"),
+    RatioOption("21:9", "3048x1300"),
+    RatioOption("22:9", "3048x1247")
+)
+private val DEFAULT_RATIO = RATIO_OPTIONS[3]
 
 class MainActivity : ComponentActivity() {
 
     private val prefs by lazy { getSharedPreferences("launcher", MODE_PRIVATE) }
     private var apps by mutableStateOf<List<String>>(emptyList())
     private var isGrid by mutableStateOf(true)
+    private var ratioPkg by mutableStateOf<String?>(null)
+    private var ratioIsNew by mutableStateOf(false)
 
     private val pickApp = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != RESULT_OK) return@registerForActivityResult
@@ -93,6 +111,8 @@ class MainActivity : ComponentActivity() {
         }
         apps = apps + pkg
         saveApps()
+        ratioIsNew = true
+        ratioPkg = pkg
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -119,6 +139,7 @@ class MainActivity : ComponentActivity() {
                     LauncherScreen(
                         apps = apps,
                         isGrid = isGrid,
+                        ratioLabelOf = ::ratioLabelFor,
                         onToggleStyle = {
                             isGrid = !isGrid
                             prefs.edit().putBoolean("grid", isGrid).apply()
@@ -131,14 +152,39 @@ class MainActivity : ComponentActivity() {
                                 )
                             )
                         },
-                        onRemove = { pkg ->
-                            apps = apps - pkg
-                            saveApps()
-                            toast("已移除")
+                        onLongPress = { pkg ->
+                            ratioIsNew = false
+                            ratioPkg = pkg
                         },
                         onLaunch = ::launchPackage,
                         onRestore = ::restoreDisplay
                     )
+
+                    val dialogPkg = ratioPkg
+                    if (dialogPkg != null) {
+                        RatioDialog(
+                            appName = labelOf(this, dialogPkg),
+                            currentLabel = ratioLabelFor(dialogPkg),
+                            isNew = ratioIsNew,
+                            onDismiss = {
+                                if (ratioIsNew) {
+                                    removeApp(dialogPkg)
+                                    toast("已取消添加")
+                                }
+                                ratioPkg = null
+                            },
+                            onPick = { opt ->
+                                prefs.edit().putString(RATIO_KEY + dialogPkg, opt.label).apply()
+                                ratioPkg = null
+                                toast("已设置 ${opt.label}")
+                            },
+                            onRemove = {
+                                removeApp(dialogPkg)
+                                ratioPkg = null
+                                toast("已移除")
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -148,15 +194,34 @@ class MainActivity : ComponentActivity() {
         prefs.edit().putString("apps", apps.joinToString(",")).apply()
     }
 
+    private fun ratioLabelFor(pkg: String): String =
+        prefs.getString(RATIO_KEY + pkg, DEFAULT_RATIO.label) ?: DEFAULT_RATIO.label
+
+    private fun ratioArgFor(pkg: String): String {
+        val label = ratioLabelFor(pkg)
+        return RATIO_OPTIONS.firstOrNull { it.label == label }?.arg ?: DEFAULT_RATIO.arg
+    }
+
+    private fun removeApp(pkg: String) {
+        apps = apps - pkg
+        saveApps()
+        prefs.edit().remove(RATIO_KEY + pkg).apply()
+    }
+
     private fun launchPackage(pkg: String) {
         if (!pkg.matches(Regex("^[A-Za-z0-9_.]+$"))) {
             toast("包名不合法")
             return
         }
+        val ratioArg = ratioArgFor(pkg)
+        if (!ratioArg.matches(Regex("^([0-9]+x[0-9]+|3:2)$"))) {
+            toast("比例参数异常")
+            return
+        }
         thread {
-            val ok = runRoot("sh $MODULE_ACTION $pkg")
+            val ok = runRoot("sh $MODULE_ACTION $pkg $ratioArg")
             runOnUiThread {
-                toast(if (ok) "已请求启动：$pkg" else "启动失败，请检查 KernelSU 模块和 root")
+                toast(if (ok) "正在启动…" else "启动失败，请检查 KernelSU 模块和 root")
             }
         }
     }
@@ -195,9 +260,10 @@ class MainActivity : ComponentActivity() {
 private fun LauncherScreen(
     apps: List<String>,
     isGrid: Boolean,
+    ratioLabelOf: (String) -> String,
     onToggleStyle: () -> Unit,
     onAdd: () -> Unit,
-    onRemove: (String) -> Unit,
+    onLongPress: (String) -> Unit,
     onLaunch: (String) -> Unit,
     onRestore: () -> Unit
 ) {
@@ -210,7 +276,7 @@ private fun LauncherScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("LoL 16:9", color = Color(0xFFE9EEF7), fontSize = 18.sp)
+                        Text("视界魔方", color = Color(0xFFE9EEF7), fontSize = 18.sp)
                         Text(
                             "点应用启动，退出自动恢复",
                             color = Color(0xFF8B93A3),
@@ -254,8 +320,9 @@ private fun LauncherScreen(
                     AppGridItem(
                         pm = pm,
                         pkg = pkg,
+                        ratioLabel = ratioLabelOf(pkg),
                         onLaunch = onLaunch,
-                        onRemove = onRemove
+                        onLongPress = onLongPress
                     )
                 }
             }
@@ -268,8 +335,9 @@ private fun LauncherScreen(
                     AppListItem(
                         pm = pm,
                         pkg = pkg,
+                        ratioLabel = ratioLabelOf(pkg),
                         onLaunch = onLaunch,
-                        onRemove = onRemove
+                        onLongPress = onLongPress
                     )
                     HorizontalDivider(color = Color(0xFF232936))
                 }
@@ -288,7 +356,7 @@ private fun EmptyState(modifier: Modifier, onAdd: () -> Unit) {
         Text("还没有添加应用", color = Color(0xFFE9EEF7), fontSize = 18.sp)
         Spacer(Modifier.height(8.dp))
         Text(
-            "点右上角 +，把游戏或横屏应用加进来。\n竖屏应用不建议加，会被强制横屏。",
+            "点右上角 +，把游戏或横屏应用加进来。\n添加时可以选择每个应用的显示比例，\n退出后自动恢复 3:2。",
             color = Color(0xFF8B93A3),
             fontSize = 12.sp,
             textAlign = TextAlign.Center
@@ -311,8 +379,9 @@ private fun EmptyState(modifier: Modifier, onAdd: () -> Unit) {
 private fun AppGridItem(
     pm: PackageManager,
     pkg: String,
+    ratioLabel: String,
     onLaunch: (String) -> Unit,
-    onRemove: (String) -> Unit
+    onLongPress: (String) -> Unit
 ) {
     val context = LocalContext.current
     val label = remember(pkg) { labelOf(context, pkg) }
@@ -322,7 +391,7 @@ private fun AppGridItem(
             .clip(RoundedCornerShape(18.dp))
             .combinedClickable(
                 onClick = { onLaunch(pkg) },
-                onLongClick = { onRemove(pkg) }
+                onLongClick = { onLongPress(pkg) }
             )
             .padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -337,6 +406,7 @@ private fun AppGridItem(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
+        Text(ratioLabel, color = Color(0xFF5B9DFF), fontSize = 10.sp)
     }
 }
 
@@ -345,8 +415,9 @@ private fun AppGridItem(
 private fun AppListItem(
     pm: PackageManager,
     pkg: String,
+    ratioLabel: String,
     onLaunch: (String) -> Unit,
-    onRemove: (String) -> Unit
+    onLongPress: (String) -> Unit
 ) {
     val context = LocalContext.current
     val label = remember(pkg) { labelOf(context, pkg) }
@@ -355,23 +426,109 @@ private fun AppListItem(
             .fillMaxWidth()
             .combinedClickable(
                 onClick = { onLaunch(pkg) },
-                onLongClick = { onRemove(pkg) }
+                onLongClick = { onLongPress(pkg) }
             )
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AppIcon(pm, pkg, 44.dp)
         Spacer(Modifier.width(14.dp))
-        Text(
-            label,
-            color = Color(0xFFE9EEF7),
-            fontSize = 15.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                label,
+                color = Color(0xFFE9EEF7),
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(ratioLabel, color = Color(0xFF5B9DFF), fontSize = 11.sp)
+        }
         Text("启动", color = Color(0xFF8B93A3), fontSize = 12.sp)
     }
+}
+
+@Composable
+private fun RatioDialog(
+    appName: String,
+    currentLabel: String,
+    isNew: Boolean,
+    onDismiss: () -> Unit,
+    onPick: (RatioOption) -> Unit,
+    onRemove: () -> Unit
+) {
+    var selected by remember(currentLabel) { mutableStateOf(currentLabel) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF161A21),
+        titleContentColor = Color(0xFFE9EEF7),
+        textContentColor = Color(0xFFE9EEF7),
+        title = {
+            Column {
+                Text(if (isNew) "选择显示比例" else "显示比例", fontSize = 18.sp)
+                Text(
+                    appName,
+                    color = Color(0xFF8B93A3),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        text = {
+            Column {
+                RATIO_OPTIONS.forEach { opt ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .selectable(
+                                selected = opt.label == selected,
+                                onClick = { selected = opt.label }
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = opt.label == selected,
+                            onClick = { selected = opt.label }
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Column {
+                            Text(opt.label, fontSize = 14.sp)
+                            Text(
+                                if (opt.arg == "3:2") {
+                                    "不修改分辨率，原生无黑边"
+                                } else {
+                                    "3048 × ${opt.arg.substringAfter('x')} 横屏"
+                                },
+                                color = Color(0xFF8B93A3),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+                if (!isNew) {
+                    HorizontalDivider(color = Color(0xFF232936), modifier = Modifier.padding(vertical = 8.dp))
+                    TextButton(onClick = onRemove) {
+                        Text("移除应用", color = Color(0xFFFF6B6B))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val opt = RATIO_OPTIONS.firstOrNull { it.label == selected } ?: DEFAULT_RATIO
+                onPick(opt)
+            }) {
+                Text("保存", color = Color(0xFF5B9DFF))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", color = Color(0xFF8B93A3))
+            }
+        }
+    )
 }
 
 @Composable

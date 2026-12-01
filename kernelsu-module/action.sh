@@ -1,6 +1,8 @@
 #!/system/bin/sh
-# 通用 Action：切 16:9 -> 启动指定包 -> 交给 waiter 等待退出后恢复
+# 通用 Action：切指定分辨率 -> 启动指定包 -> 交给 waiter 等待退出后恢复
+# 用法：action.sh <包名> [宽x高|3:2]
 PKG="${1:-com.tencent.lolm}"
+SIZE_ARG="$2"
 case "$PKG" in
   *[!A-Za-z0-9_.]*)
     echo "Invalid package name: $PKG"
@@ -15,15 +17,43 @@ MONKEY=/system/bin/monkey
 SH=/system/bin/sh
 NOHUP=/system/bin/nohup
 DATE=/system/bin/date
+CAT=/system/bin/cat
 LOG=/data/local/tmp/lolm_169_launcher.log
 STATE=/data/local/tmp/lolm_169_launcher.state
 PIDFILE=/data/local/tmp/lolm_169_launcher.pid
+SIZEFILE=/data/local/tmp/lolm_169_size
+DEFAULT_SIZE=1715x3048
 
 if [ -f "$PIDFILE" ]; then
-  old=$(cat "$PIDFILE")
+  old=$($CAT "$PIDFILE")
   [ -n "$old" ] && kill "$old" 2>/dev/null
   rm -f "$PIDFILE"
 fi
+
+# 3:2 原生：不修改分辨率，直接启动
+if [ "$SIZE_ARG" = "3:2" ]; then
+  $WM size reset
+  $SETTINGS put system accelerometer_rotation 1
+  $SETTINGS put system user_rotation 0
+  $MONKEY -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  echo "$($DATE) action: $PKG native 3:2" >> "$LOG"
+  echo "已按 3:2 原生启动 $PKG"
+  exit 0
+fi
+
+# 分辨率优先级：第二个参数 > /data/local/tmp/lolm_169_size > 默认值
+SIZE="$DEFAULT_SIZE"
+case "$SIZE_ARG" in
+  [0-9]*x[0-9]*) SIZE="$SIZE_ARG" ;;
+  *)
+    if [ -f "$SIZEFILE" ]; then
+      s=$($CAT "$SIZEFILE" | tr -d ' \r\n')
+      case "$s" in
+        [0-9]*x[0-9]*) SIZE="$s" ;;
+      esac
+    fi
+    ;;
+esac
 
 acc=$($SETTINGS get system accelerometer_rotation)
 rot=$($SETTINGS get system user_rotation)
@@ -31,7 +61,7 @@ echo "$acc $rot" > "$STATE"
 
 $SETTINGS put system accelerometer_rotation 0
 $SETTINGS put system user_rotation 1
-$WM size 1715x3048
+$WM size "$SIZE"
 $SETTINGS put system user_rotation 1
 
 $MONKEY -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
@@ -43,5 +73,5 @@ else
 fi
 echo $! > "$PIDFILE"
 
-echo "$($DATE) action: $PKG" >> "$LOG"
-echo "已切换 16:9 并启动 $PKG；退出后自动恢复 3:2。"
+echo "$($DATE) action: $PKG size=$SIZE" >> "$LOG"
+echo "已切换 $SIZE 并启动 $PKG；退出后自动恢复 3:2。"
