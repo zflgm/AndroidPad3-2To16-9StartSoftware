@@ -21,6 +21,7 @@ CAT=/system/bin/cat
 LOG=/data/local/tmp/lolm_169_launcher.log
 STATE=/data/local/tmp/lolm_169_launcher.state
 PIDFILE=/data/local/tmp/lolm_169_launcher.pid
+GOVSTATE=/data/local/tmp/lolm_169_gov.state
 SIZEFILE=/data/local/tmp/lolm_169_size
 DEFAULT_SIZE=1715x3048
 
@@ -28,6 +29,14 @@ if [ -f "$PIDFILE" ]; then
   old=$($CAT "$PIDFILE")
   [ -n "$old" ] && kill "$old" 2>/dev/null
   rm -f "$PIDFILE"
+fi
+
+# 上次会话遗留的 governor 先恢复，避免把 performance 当成原始值保存
+if [ -f "$GOVSTATE" ]; then
+  while read p g; do
+    [ -n "$p" ] && [ -n "$g" ] && echo "$g" > "/sys/devices/system/cpu/cpufreq/$p/scaling_governor" 2>/dev/null
+  done < "$GOVSTATE"
+  rm -f "$GOVSTATE"
 fi
 
 # 3:2 原生：不修改分辨率，直接启动
@@ -63,6 +72,15 @@ $SETTINGS put system accelerometer_rotation 0
 $SETTINGS put system user_rotation 1
 $WM size "$SIZE"
 $SETTINGS put system user_rotation 1
+
+# 游戏会话内把三个 CPU 簇锁定为 performance 最高频，退出后由 waiter 恢复
+: > "$GOVSTATE"
+for p in policy0 policy3 policy7; do
+  d=/sys/devices/system/cpu/cpufreq/$p
+  g=$($CAT "$d/scaling_governor" 2>/dev/null)
+  [ -n "$g" ] && echo "$p $g" >> "$GOVSTATE"
+  echo performance > "$d/scaling_governor" 2>/dev/null
+done
 
 $MONKEY -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 
