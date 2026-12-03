@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.ViewList
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
     private var ratios by mutableStateOf<Map<String, String>>(emptyMap())
     private var locks by mutableStateOf<Map<String, Boolean>>(emptyMap())
     private var monitorEnabled by mutableStateOf(false)
+    private var showReports by mutableStateOf(false)
     private var ratioPkg by mutableStateOf<String?>(null)
     private var ratioIsNew by mutableStateOf(false)
 
@@ -150,36 +152,41 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0E1116)) {
-                    LauncherScreen(
-                        apps = apps,
-                        isGrid = isGrid,
-                        ratios = ratios,
-                        monitorEnabled = monitorEnabled,
-                        locks = locks,
-                        onToggleMonitor = {
-                            monitorEnabled = !monitorEnabled
-                            prefs.edit().putBoolean("monitor", monitorEnabled).apply()
-                            toast(if (monitorEnabled) "性能记录已开启" else "性能记录已关闭")
-                        },
-                        onToggleStyle = {
-                            isGrid = !isGrid
-                            prefs.edit().putBoolean("grid", isGrid).apply()
-                        },
-                        onAdd = {
-                            pickApp.launch(
-                                Intent(Intent.ACTION_PICK_ACTIVITY).putExtra(
-                                    Intent.EXTRA_INTENT,
-                                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    if (showReports) {
+                        ReportsScreen(onBack = { showReports = false })
+                    } else {
+                        LauncherScreen(
+                            apps = apps,
+                            isGrid = isGrid,
+                            ratios = ratios,
+                            monitorEnabled = monitorEnabled,
+                            locks = locks,
+                            onToggleMonitor = {
+                                monitorEnabled = !monitorEnabled
+                                prefs.edit().putBoolean("monitor", monitorEnabled).apply()
+                                toast(if (monitorEnabled) "性能记录已开启" else "性能记录已关闭")
+                            },
+                            onToggleStyle = {
+                                isGrid = !isGrid
+                                prefs.edit().putBoolean("grid", isGrid).apply()
+                            },
+                            onAdd = {
+                                pickApp.launch(
+                                    Intent(Intent.ACTION_PICK_ACTIVITY).putExtra(
+                                        Intent.EXTRA_INTENT,
+                                        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                                    )
                                 )
-                            )
-                        },
-                        onLongPress = { pkg ->
-                            ratioIsNew = false
-                            ratioPkg = pkg
-                        },
-                        onLaunch = ::launchPackage,
-                        onRestore = ::restoreDisplay
-                    )
+                            },
+                            onLongPress = { pkg ->
+                                ratioIsNew = false
+                                ratioPkg = pkg
+                            },
+                            onOpenReports = { showReports = true },
+                            onLaunch = ::launchPackage,
+                            onRestore = ::restoreDisplay
+                        )
+                    }
 
                     val dialogPkg = ratioPkg
                     if (dialogPkg != null) {
@@ -298,6 +305,7 @@ private fun LauncherScreen(
     onToggleStyle: () -> Unit,
     onAdd: () -> Unit,
     onLongPress: (String) -> Unit,
+    onOpenReports: () -> Unit,
     onLaunch: (String) -> Unit,
     onRestore: () -> Unit
 ) {
@@ -319,6 +327,13 @@ private fun LauncherScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenReports) {
+                        Icon(
+                            Icons.Rounded.Insights,
+                            contentDescription = "性能战报",
+                            tint = Color(0xFFE9EEF7)
+                        )
+                    }
                     IconButton(onClick = onToggleMonitor) {
                         Icon(
                             Icons.Rounded.Speed,
@@ -604,7 +619,7 @@ private fun RatioDialog(
 }
 
 @Composable
-private fun AppIcon(pm: PackageManager, pkg: String, size: Dp) {
+internal fun AppIcon(pm: PackageManager, pkg: String, size: Dp) {
     val bitmap = remember(pkg, size) {
         runCatching {
             pm.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap()
@@ -629,7 +644,7 @@ private fun AppIcon(pm: PackageManager, pkg: String, size: Dp) {
     }
 }
 
-private fun labelOf(context: Context, pkg: String): String {
+internal fun labelOf(context: Context, pkg: String): String {
     return runCatching {
         val config = Configuration(context.resources.configuration)
         config.setLocale(Locale.ENGLISH)
