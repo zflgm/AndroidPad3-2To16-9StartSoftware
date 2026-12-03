@@ -1,6 +1,6 @@
 id=lolm_169_auto
-name=LOLM 16:9 Launcher
-version=3.0
-versionCode=3
+name=Shijie Mofang Launcher
+version=3.4
+versionCode=4
 author=local
-description=通用 Action 启动器：传入包名后切 16:9 并启动该应用，退出后恢复 3:2；不传参数默认启动《英雄联盟手游》。空闲不轮询。
+description=通用 Action 启动器：action.sh <包名> <宽x高|3:2> [monitor 0/1] [lock 0/1]。monitor=1 启动会话采样，lock=1 暂停 Uperf 并锁 performance，退出自动恢复；另提供 recover.sh 手动恢复。

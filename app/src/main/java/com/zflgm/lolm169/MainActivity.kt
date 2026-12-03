@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -75,7 +77,9 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 private const val MODULE_ACTION = "/data/adb/modules/lolm_169_auto/action.sh"
+private const val RECOVER_SCRIPT = "/data/adb/modules/lolm_169_auto/recover.sh"
 private const val RATIO_KEY = "ratio_"
+private const val LOCK_KEY = "lock_"
 
 private data class RatioOption(val label: String, val arg: String)
 
@@ -95,6 +99,8 @@ class MainActivity : ComponentActivity() {
     private var apps by mutableStateOf<List<String>>(emptyList())
     private var isGrid by mutableStateOf(true)
     private var ratios by mutableStateOf<Map<String, String>>(emptyMap())
+    private var locks by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    private var monitorEnabled by mutableStateOf(false)
     private var ratioPkg by mutableStateOf<String?>(null)
     private var ratioIsNew by mutableStateOf(false)
 
@@ -129,6 +135,8 @@ class MainActivity : ComponentActivity() {
         ratios = apps.associateWith { pkg ->
             prefs.getString(RATIO_KEY + pkg, DEFAULT_RATIO.label) ?: DEFAULT_RATIO.label
         }
+        monitorEnabled = prefs.getBoolean("monitor", false)
+        locks = apps.associateWith { pkg -> prefs.getBoolean(LOCK_KEY + pkg, false) }
 
         setContent {
             MaterialTheme(
@@ -146,6 +154,13 @@ class MainActivity : ComponentActivity() {
                         apps = apps,
                         isGrid = isGrid,
                         ratios = ratios,
+                        monitorEnabled = monitorEnabled,
+                        locks = locks,
+                        onToggleMonitor = {
+                            monitorEnabled = !monitorEnabled
+                            prefs.edit().putBoolean("monitor", monitorEnabled).apply()
+                            toast(if (monitorEnabled) "性能记录已开启" else "性能记录已关闭")
+                        },
                         onToggleStyle = {
                             isGrid = !isGrid
                             prefs.edit().putBoolean("grid", isGrid).apply()
@@ -171,6 +186,11 @@ class MainActivity : ComponentActivity() {
                         RatioDialog(
                             appName = labelOf(this, dialogPkg),
                             currentLabel = ratioLabelFor(dialogPkg),
+                            lockEnabled = locks[dialogPkg] == true,
+                            onLockChange = { enabled ->
+                                prefs.edit().putBoolean(LOCK_KEY + dialogPkg, enabled).apply()
+                                locks = locks + (dialogPkg to enabled)
+                            },
                             isNew = ratioIsNew,
                             onDismiss = {
                                 if (ratioIsNew) {
@@ -216,7 +236,9 @@ class MainActivity : ComponentActivity() {
         apps = apps - pkg
         saveApps()
         prefs.edit().remove(RATIO_KEY + pkg).apply()
+        prefs.edit().remove(LOCK_KEY + pkg).apply()
         ratios = ratios - pkg
+        locks = locks - pkg
     }
 
     private fun launchPackage(pkg: String) {
@@ -230,7 +252,9 @@ class MainActivity : ComponentActivity() {
             return
         }
         thread {
-            val ok = runRoot("sh $MODULE_ACTION $pkg $ratioArg")
+            val monitorArg = if (monitorEnabled) "1" else "0"
+            val lockArg = if (locks[pkg] == true) "1" else "0"
+            val ok = runRoot("sh $MODULE_ACTION $pkg $ratioArg $monitorArg $lockArg")
             runOnUiThread {
                 toast(if (ok) "正在启动…" else "启动失败，请检查 KernelSU 模块和 root")
             }
@@ -239,12 +263,8 @@ class MainActivity : ComponentActivity() {
 
     private fun restoreDisplay() {
         thread {
-            val ok = runRoot(
-                "wm size reset; " +
-                    "settings put system accelerometer_rotation 1; " +
-                    "settings put system user_rotation 0"
-            )
-            runOnUiThread { toast(if (ok) "已恢复 3:2" else "恢复失败，请检查 root") }
+            val ok = runRoot("sh $RECOVER_SCRIPT")
+            runOnUiThread { toast(if (ok) "已执行一键恢复" else "恢复失败，请检查 root") }
         }
     }
 
@@ -272,6 +292,9 @@ private fun LauncherScreen(
     apps: List<String>,
     isGrid: Boolean,
     ratios: Map<String, String>,
+    monitorEnabled: Boolean,
+    locks: Map<String, Boolean>,
+    onToggleMonitor: () -> Unit,
     onToggleStyle: () -> Unit,
     onAdd: () -> Unit,
     onLongPress: (String) -> Unit,
@@ -296,6 +319,13 @@ private fun LauncherScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onToggleMonitor) {
+                        Icon(
+                            Icons.Rounded.Speed,
+                            contentDescription = if (monitorEnabled) "关闭性能记录" else "开启性能记录",
+                            tint = if (monitorEnabled) Color(0xFF5B9DFF) else Color(0xFF8B93A3)
+                        )
+                    }
                     IconButton(onClick = onAdd) {
                         Icon(Icons.Rounded.Add, contentDescription = "添加应用", tint = Color(0xFFE9EEF7))
                     }
@@ -476,6 +506,8 @@ private fun RatioBadge(label: String, onClick: () -> Unit) {
 private fun RatioDialog(
     appName: String,
     currentLabel: String,
+    lockEnabled: Boolean,
+    onLockChange: (Boolean) -> Unit,
     isNew: Boolean,
     onDismiss: () -> Unit,
     onPick: (RatioOption) -> Unit,
@@ -489,7 +521,7 @@ private fun RatioDialog(
         textContentColor = Color(0xFFE9EEF7),
         title = {
             Column {
-                Text(if (isNew) "选择显示比例" else "显示比例", fontSize = 18.sp)
+                Text(if (isNew) "添加应用" else "应用设置", fontSize = 18.sp)
                 Text(
                     appName,
                     color = Color(0xFF8B93A3),
@@ -533,6 +565,21 @@ private fun RatioDialog(
                     }
                 }
                 if (!isNew) {
+                    HorizontalDivider(color = Color(0xFF232936), modifier = Modifier.padding(vertical = 8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("锁最高频", fontSize = 14.sp)
+                            Text(
+                                "暂停 Uperf，三簇 performance，退出恢复",
+                                color = Color(0xFF8B93A3),
+                                fontSize = 11.sp
+                            )
+                        }
+                        Switch(checked = lockEnabled, onCheckedChange = onLockChange)
+                    }
                     HorizontalDivider(color = Color(0xFF232936), modifier = Modifier.padding(vertical = 8.dp))
                     TextButton(onClick = onRemove) {
                         Text("移除应用", color = Color(0xFFFF6B6B))

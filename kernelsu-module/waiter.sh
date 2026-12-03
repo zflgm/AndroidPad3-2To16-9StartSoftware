@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 等待指定包退出，然后恢复 3:2
+# waiter.sh <包名>：等待目标退出，恢复分辨率、停止采样、恢复 governor / Uperf
 PKG="${1:-com.tencent.lolm}"
 WM=/system/bin/wm
 SETTINGS=/system/bin/settings
@@ -7,9 +7,53 @@ DUMPSYS=/system/bin/dumpsys
 GREP=/system/bin/grep
 SLEEP=/system/bin/sleep
 DATE=/system/bin/date
+CAT=/system/bin/cat
 LOG=/data/local/tmp/lolm_169_launcher.log
 STATE=/data/local/tmp/lolm_169_launcher.state
 PIDFILE=/data/local/tmp/lolm_169_launcher.pid
+GOVSTATE=/data/local/tmp/lolm_169_gov.state
+UPERFSTATE=/data/local/tmp/lolm_169_uperf.state
+SESSION_CUR=/data/local/tmp/lolm_169_session.current
+UPERF_INIT=/data/adb/modules/uperf/script/initsvc.sh
+NOHUP=/system/bin/nohup
+SH=/system/bin/sh
+
+stop_sampler() {
+  if [ -f "$SESSION_CUR" ]; then
+    SDIR=$($CAT "$SESSION_CUR")
+    [ -n "$SDIR" ] && touch "$SDIR/stop"
+    rm -f "$SESSION_CUR"
+  fi
+}
+
+restore_governors() {
+  if [ -f "$GOVSTATE" ]; then
+    while read p g; do
+      [ -n "$p" ] && [ -n "$g" ] && echo "$g" > "/sys/devices/system/cpu/cpufreq/$p/scaling_governor" 2>/dev/null
+    done < "$GOVSTATE"
+    rm -f "$GOVSTATE"
+  fi
+}
+
+start_uperf_if_needed() {
+  if [ -f "$UPERFSTATE" ]; then
+    rm -f "$UPERFSTATE"
+    $NOHUP $SH "$UPERF_INIT" >/dev/null 2>&1 &
+  fi
+}
+
+restore_display() {
+  $WM size reset
+  if [ -f "$STATE" ]; then
+    read acc rot < "$STATE"
+    $SETTINGS put system accelerometer_rotation "$acc"
+    $SETTINGS put system user_rotation "$rot"
+    rm -f "$STATE"
+  else
+    $SETTINGS put system accelerometer_rotation 1
+    $SETTINGS put system user_rotation 0
+  fi
+}
 
 seen=0
 i=0
@@ -24,16 +68,10 @@ while [ $i -lt 15 ]; do
 done
 
 if [ "$seen" = "0" ]; then
-  $WM size reset
-  if [ -f "$STATE" ]; then
-    read acc rot < "$STATE"
-    $SETTINGS put system accelerometer_rotation "$acc"
-    $SETTINGS put system user_rotation "$rot"
-    rm -f "$STATE"
-  else
-    $SETTINGS put system accelerometer_rotation 1
-    $SETTINGS put system user_rotation 0
-  fi
+  restore_display
+  stop_sampler
+  restore_governors
+  start_uperf_if_needed
   rm -f "$PIDFILE"
   echo "$($DATE) waiter: $PKG not seen, restored" >> "$LOG"
   exit 0
@@ -47,15 +85,9 @@ while true; do
   $SLEEP 3
 done
 
-$WM size reset
-if [ -f "$STATE" ]; then
-  read acc rot < "$STATE"
-  $SETTINGS put system accelerometer_rotation "$acc"
-  $SETTINGS put system user_rotation "$rot"
-  rm -f "$STATE"
-else
-  $SETTINGS put system accelerometer_rotation 1
-  $SETTINGS put system user_rotation 0
-fi
+restore_display
+stop_sampler
+restore_governors
+start_uperf_if_needed
 rm -f "$PIDFILE"
-echo "$($DATE) waiter: exit $PKG, restored 3:2" >> "$LOG"
+echo "$($DATE) waiter: exit $PKG, restored" >> "$LOG"
