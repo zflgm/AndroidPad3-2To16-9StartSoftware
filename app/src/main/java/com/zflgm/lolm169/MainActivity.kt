@@ -45,7 +45,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -66,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -327,33 +327,21 @@ private fun LauncherScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onOpenReports) {
-                        Icon(
-                            Icons.Rounded.Insights,
-                            contentDescription = "性能战报",
-                            tint = Color(0xFFE9EEF7)
-                        )
-                    }
-                    IconButton(onClick = onToggleMonitor) {
-                        Icon(
-                            Icons.Rounded.Speed,
-                            contentDescription = if (monitorEnabled) "关闭性能记录" else "开启性能记录",
-                            tint = if (monitorEnabled) Color(0xFF5B9DFF) else Color(0xFF8B93A3)
-                        )
-                    }
-                    IconButton(onClick = onAdd) {
-                        Icon(Icons.Rounded.Add, contentDescription = "添加应用", tint = Color(0xFFE9EEF7))
-                    }
-                    IconButton(onClick = onToggleStyle) {
-                        Icon(
-                            if (isGrid) Icons.Rounded.ViewList else Icons.Rounded.GridView,
-                            contentDescription = if (isGrid) "切换列表" else "切换网格",
-                            tint = Color(0xFFE9EEF7)
-                        )
-                    }
-                    IconButton(onClick = onRestore) {
-                        Icon(Icons.Rounded.RestartAlt, contentDescription = "恢复 3:2", tint = Color(0xFFE9EEF7))
-                    }
+                    TopAction(Icons.Rounded.Insights, "战报", onOpenReports)
+                    TopAction(
+                        Icons.Rounded.Speed,
+                        if (monitorEnabled) "记录开" else "记录关",
+                        onToggleMonitor,
+                        iconTint = if (monitorEnabled) Color(0xFF5B9DFF) else Color(0xFF8B93A3),
+                        labelTint = if (monitorEnabled) Color(0xFF5B9DFF) else Color(0xFF8B93A3)
+                    )
+                    TopAction(Icons.Rounded.Add, "添加", onAdd)
+                    TopAction(
+                        if (isGrid) Icons.Rounded.ViewList else Icons.Rounded.GridView,
+                        if (isGrid) "列表" else "网格",
+                        onToggleStyle
+                    )
+                    TopAction(Icons.Rounded.RestartAlt, "恢复", onRestore)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF161A21))
             )
@@ -399,6 +387,32 @@ private fun LauncherScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TopAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    iconTint: Color = Color(0xFFE9EEF7),
+    labelTint: Color = Color(0xFF8B93A3)
+) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = iconTint,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = labelTint, fontSize = 11.sp, maxLines = 1)
     }
 }
 
