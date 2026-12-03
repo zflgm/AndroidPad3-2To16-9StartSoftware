@@ -53,6 +53,13 @@ if [ -f "$PIDFILE" ]; then
   rm -f "$PIDFILE"
 fi
 
+# 兜底停止上一会话采样：旧 waiter 若在发现退出前被杀，sampler 不会收到 stop
+if [ -f "$SESSION_CUR" ]; then
+  old_sdir=$($CAT "$SESSION_CUR")
+  [ -n "$old_sdir" ] && touch "$old_sdir/stop"
+  rm -f "$SESSION_CUR"
+fi
+
 # 清理上次遗留状态，避免把 performance 当成原始值
 restore_governors
 start_uperf_if_needed

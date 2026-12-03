@@ -116,7 +116,8 @@ object ReportsStore {
                 continue
             }
             val t = trimmed.split(' ')
-            if (t.size < 13) continue
+            // 列不完整说明采样行有空字段，跳过以免统计错位
+            if (t.size < 17) continue
             rows.add(
                 Row(
                     fps = t[1].toFloatOrNull() ?: 0f,

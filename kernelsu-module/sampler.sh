@@ -60,6 +60,20 @@ while :; do
   [ -n "$bma" ] && bma=$((bma / 1000))
   bpct=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)
 
+  # 空字段兜底为 0，保证 CSV 每行固定 17 列
+  [ -z "$c0" ] && c0=0
+  [ -z "$c4" ] && c4=0
+  [ -z "$c7" ] && c7=0
+  [ -z "$c7m" ] && c7m=0
+  [ -z "$g" ] && g=0
+  [ -z "$t_cpu" ] && t_cpu=0
+  [ -z "$t_big" ] && t_big=0
+  [ -z "$t_gpu" ] && t_gpu=0
+  [ -z "$t_bat" ] && t_bat=0
+  [ -z "$mem" ] && mem=0
+  [ -z "$bma" ] && bma=0
+  [ -z "$bpct" ] && bpct=0
+
   fg=$(dumpsys activity activities 2>/dev/null | grep -m1 topResumedActivity | sed -n 's/.* u[0-9]* \([^/ ]*\).*/\1/p')
   [ -z "$fg" ] && fg=unknown
 
