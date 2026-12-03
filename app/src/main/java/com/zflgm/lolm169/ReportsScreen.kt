@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -67,7 +68,13 @@ private val Orange = Color(0xFFFFB74D)
 private val Red = Color(0xFFFF6B6B)
 private val Muted = Color(0xFF55607A)
 
-private data class ChartLine(val label: String, val color: Color, val points: List<Float>)
+private data class ChartLine(
+    val label: String,
+    val color: Color,
+    val points: List<Float>,
+    val widthDp: Float = 2.5f,
+    val dashed: Boolean = false
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -372,8 +379,8 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
                 title = "CPU7 频率",
                 subtitle = if (maxC7 > 0f) String.format(Locale.US, "上限 %.2f GHz", maxC7) else "无数据",
                 lines = listOf(
-                    ChartLine("实际", Orange, d.c7Ghz),
-                    ChartLine("上限", Muted, d.c7MaxGhz)
+                    ChartLine("上限", Muted, d.c7MaxGhz, widthDp = 4.5f, dashed = true),
+                    ChartLine("实际", Orange, d.c7Ghz, widthDp = 3f)
                 )
             )
         }
@@ -437,7 +444,17 @@ private fun ChartCard(
                     val y = size.height - (value / top).coerceIn(0f, 1f) * size.height
                     if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
-                drawPath(path, line.color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+                val stroke = if (line.dashed) {
+                    Stroke(
+                        width = line.widthDp.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(8.dp.toPx(), 8.dp.toPx())
+                        )
+                    )
+                } else {
+                    Stroke(width = line.widthDp.dp.toPx(), cap = StrokeCap.Round)
+                }
+                drawPath(path, line.color, style = stroke)
             }
         }
         Spacer(Modifier.height(8.dp))
