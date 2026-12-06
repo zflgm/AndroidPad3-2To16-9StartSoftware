@@ -61,12 +61,12 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val BgColor = Color(0xFF0E1116)
-private val CardColor = Color(0xFF161A21)
-private val TextMain = Color(0xFFE9EEF7)
-private val TextDim = Color(0xFF8B93A3)
-private val Accent = Color(0xFF5B9DFF)
-private val GridColor = Color(0xFF232936)
+private val BgColor = Color(0xFF070A12)
+private val CardColor = Color(0xFF101725)
+private val TextMain = Color(0xFFE8F0FB)
+private val TextDim = Color(0xFF8B97AC)
+private val Accent = Color(0xFF7CC4FF)
+private val GridColor = Color(0xFF1D2739)
 private val Green = Color(0xFF4DD0A1)
 private val Orange = Color(0xFFFFB74D)
 private val Red = Color(0xFFFF6B6B)
@@ -234,7 +234,7 @@ private fun ErrorBox(modifier: Modifier, buttonText: String, onClick: () -> Unit
         Spacer(Modifier.height(16.dp))
         Button(
             onClick = onClick,
-            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF07101F))
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF04101F))
         ) {
             Text(buttonText)
         }

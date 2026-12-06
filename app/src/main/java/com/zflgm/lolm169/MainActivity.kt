@@ -64,11 +64,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -154,15 +156,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFF5B9DFF),
-                    background = Color(0xFF0E1116),
-                    surface = Color(0xFF161A21),
-                    onPrimary = Color(0xFF07101F),
-                    onBackground = Color(0xFFE9EEF7),
-                    onSurface = Color(0xFFE9EEF7)
+                    primary = Color(0xFF7CC4FF),
+                    background = Color(0xFF070A12),
+                    surface = Color(0xFF101725),
+                    onPrimary = Color(0xFF04101F),
+                    onBackground = Color(0xFFE8F0FB),
+                    onSurface = Color(0xFFE8F0FB)
                 )
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0E1116)) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF070A12)) {
                     if (showReports) {
                         ReportsScreen(onBack = { showReports = false })
                     } else {
@@ -341,15 +343,23 @@ private fun LauncherScreen(
     val pm = context.packageManager
 
     Scaffold(
-        containerColor = Color(0xFF0E1116),
+        containerColor = Color(0xFF070A12),
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text("Release-X", color = Color(0xFFE9EEF7), fontSize = 18.sp)
+                        Text(
+                            "Release-X",
+                            style = TextStyle(
+                                brush = Brush.linearGradient(
+                                    listOf(Color(0xFFBFE2FF), Color(0xFF9B7BFF))
+                                ),
+                                fontSize = 18.sp
+                            )
+                        )
                         Text(
                             "点应用启动，退出自动恢复",
-                            color = Color(0xFF8B93A3),
+                            color = Color(0xFF8B97AC),
                             fontSize = 11.sp
                         )
                     }
@@ -367,8 +377,8 @@ private fun LauncherScreen(
                         Icons.Rounded.Speed,
                         if (monitorEnabled) "记录开" else "记录关",
                         onToggleMonitor,
-                        iconTint = if (monitorEnabled) Color(0xFF5B9DFF) else Color(0xFF8B93A3),
-                        labelTint = if (monitorEnabled) Color(0xFF5B9DFF) else Color(0xFF8B93A3)
+                        iconTint = if (monitorEnabled) Color(0xFF7CC4FF) else Color(0xFF8B97AC),
+                        labelTint = if (monitorEnabled) Color(0xFF7CC4FF) else Color(0xFF8B97AC)
                     )
                     TopAction(Icons.Rounded.Add, "添加", onAdd)
                     TopAction(
@@ -378,7 +388,7 @@ private fun LauncherScreen(
                     )
                     TopAction(Icons.Rounded.RestartAlt, "恢复", onRestore)
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF161A21))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF101725))
             )
         }
     ) { padding ->
@@ -418,7 +428,7 @@ private fun LauncherScreen(
                         onLaunch = onLaunch,
                         onLongPress = onLongPress
                     )
-                    HorizontalDivider(color = Color(0xFF232936))
+                    HorizontalDivider(color = Color(0xFF1D2739))
                 }
             }
         }
@@ -430,8 +440,8 @@ private fun TopAction(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
-    iconTint: Color = Color(0xFFE9EEF7),
-    labelTint: Color = Color(0xFF8B93A3)
+    iconTint: Color = Color(0xFFE8F0FB),
+    labelTint: Color = Color(0xFF8B97AC)
 ) {
     Column(
         modifier = Modifier
@@ -458,11 +468,11 @@ private fun EmptyState(modifier: Modifier, onAdd: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text("还没有添加应用", color = Color(0xFFE9EEF7), fontSize = 18.sp)
+        Text("还没有添加应用", color = Color(0xFFE8F0FB), fontSize = 18.sp)
         Spacer(Modifier.height(8.dp))
         Text(
             "点右上角 +，把游戏或横屏应用加进来。\n添加时可以选择每个应用的显示比例，\n退出后自动恢复 3:2。",
-            color = Color(0xFF8B93A3),
+            color = Color(0xFF8B97AC),
             fontSize = 12.sp,
             textAlign = TextAlign.Center
         )
@@ -470,8 +480,8 @@ private fun EmptyState(modifier: Modifier, onAdd: () -> Unit) {
         Button(
             onClick = onAdd,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF5B9DFF),
-                contentColor = Color(0xFF07101F)
+                containerColor = Color(0xFF7CC4FF),
+                contentColor = Color(0xFF04101F)
             )
         ) {
             Text("添加应用")
@@ -505,7 +515,7 @@ private fun AppGridItem(
         Spacer(Modifier.height(8.dp))
         Text(
             label,
-            color = Color(0xFFE9EEF7),
+            color = Color(0xFFE8F0FB),
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -541,14 +551,14 @@ private fun AppListItem(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 label,
-                color = Color(0xFFE9EEF7),
+                color = Color(0xFFE8F0FB),
                 fontSize = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             RatioBadge(ratioLabel, 72.dp) { onLongPress(pkg) }
         }
-        Text("启动", color = Color(0xFF8B93A3), fontSize = 12.sp)
+        Text("启动", color = Color(0xFF8B97AC), fontSize = 12.sp)
     }
 }
 
@@ -560,11 +570,11 @@ private fun RatioBadge(label: String, width: Dp, onClick: () -> Unit) {
             .width(width)
             .height(32.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF1B2532))
+            .background(Color(0xFF16202F))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = Color(0xFF5B9DFF), fontSize = 11.sp, maxLines = 1)
+        Text(label, color = Color(0xFF7CC4FF), fontSize = 11.sp, maxLines = 1)
     }
 }
 
@@ -584,15 +594,15 @@ private fun RatioDialog(
     var selected by remember(currentLabel) { mutableStateOf(currentLabel) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF161A21),
-        titleContentColor = Color(0xFFE9EEF7),
-        textContentColor = Color(0xFFE9EEF7),
+        containerColor = Color(0xFF101725),
+        titleContentColor = Color(0xFFE8F0FB),
+        textContentColor = Color(0xFFE8F0FB),
         title = {
             Column {
                 Text(if (isNew) "添加应用" else "应用设置", fontSize = 18.sp)
                 Text(
                     appName,
-                    color = Color(0xFF8B93A3),
+                    color = Color(0xFF8B97AC),
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -626,14 +636,14 @@ private fun RatioDialog(
                                 } else {
                                     "横屏 3048 × ${opt.arg.substringBefore('x')}"
                                 },
-                                color = Color(0xFF8B93A3),
+                                color = Color(0xFF8B97AC),
                                 fontSize = 11.sp
                             )
                         }
                     }
                 }
                 if (!isNew) {
-                    HorizontalDivider(color = Color(0xFF232936), modifier = Modifier.padding(vertical = 8.dp))
+                    HorizontalDivider(color = Color(0xFF1D2739), modifier = Modifier.padding(vertical = 8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -642,13 +652,13 @@ private fun RatioDialog(
                             Text("锁最高频", fontSize = 14.sp)
                             Text(
                                 "暂停 Uperf，三簇 performance，退出恢复",
-                                color = Color(0xFF8B93A3),
+                                color = Color(0xFF8B97AC),
                                 fontSize = 11.sp
                             )
                         }
                         Switch(checked = lockEnabled, onCheckedChange = onLockChange)
                     }
-                    HorizontalDivider(color = Color(0xFF232936), modifier = Modifier.padding(vertical = 8.dp))
+                    HorizontalDivider(color = Color(0xFF1D2739), modifier = Modifier.padding(vertical = 8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -657,13 +667,13 @@ private fun RatioDialog(
                             Text("启动前清理微信", fontSize = 14.sp)
                             Text(
                                 "停止微信进程，避免改分辨率后掉平板模式",
-                                color = Color(0xFF8B93A3),
+                                color = Color(0xFF8B97AC),
                                 fontSize = 11.sp
                             )
                         }
                         Switch(checked = cleanWechat, onCheckedChange = onCleanChange)
                     }
-                    HorizontalDivider(color = Color(0xFF232936), modifier = Modifier.padding(vertical = 8.dp))
+                    HorizontalDivider(color = Color(0xFF1D2739), modifier = Modifier.padding(vertical = 8.dp))
                     TextButton(onClick = onRemove) {
                         Text("移除应用", color = Color(0xFFFF6B6B))
                     }
@@ -675,12 +685,12 @@ private fun RatioDialog(
                 val opt = RATIO_OPTIONS.firstOrNull { it.label == selected } ?: DEFAULT_RATIO
                 onPick(opt)
             }) {
-                Text("保存", color = Color(0xFF5B9DFF))
+                Text("保存", color = Color(0xFF7CC4FF))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消", color = Color(0xFF8B93A3))
+                Text("取消", color = Color(0xFF8B97AC))
             }
         }
     )
@@ -707,7 +717,7 @@ internal fun AppIcon(pm: PackageManager, pkg: String, size: Dp) {
             modifier = Modifier
                 .size(size)
                 .clip(RoundedCornerShape(size / 4f))
-                .background(Color(0xFF232936))
+                .background(Color(0xFF1D2739))
         )
     }
 }
