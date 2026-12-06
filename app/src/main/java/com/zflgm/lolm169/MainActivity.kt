@@ -34,7 +34,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -149,7 +149,7 @@ class MainActivity : ComponentActivity() {
         }
         monitorEnabled = prefs.getBoolean("monitor", false)
         locks = apps.associateWith { pkg -> prefs.getBoolean(LOCK_KEY + pkg, false) }
-        cleanMm = apps.associateWith { pkg -> prefs.getBoolean(CLEAN_MM_KEY + pkg, false) }
+        cleanMm = apps.associateWith { pkg -> prefs.getBoolean(CLEAN_MM_KEY + pkg, true) }
 
         setContent {
             MaterialTheme(
@@ -210,7 +210,7 @@ class MainActivity : ComponentActivity() {
                                 prefs.edit().putBoolean(LOCK_KEY + dialogPkg, enabled).apply()
                                 locks = locks + (dialogPkg to enabled)
                             },
-                            cleanWechat = cleanMm[dialogPkg] == true,
+                            cleanWechat = cleanMm[dialogPkg] ?: true,
                             onCleanChange = { enabled ->
                                 prefs.edit().putBoolean(CLEAN_MM_KEY + dialogPkg, enabled).apply()
                                 cleanMm = cleanMm + (dialogPkg to enabled)
@@ -280,7 +280,7 @@ class MainActivity : ComponentActivity() {
         thread {
             val monitorArg = if (monitorEnabled) "1" else "0"
             val lockArg = if (locks[pkg] == true) "1" else "0"
-            val cleanCmd = if (cleanMm[pkg] == true) "$CLEAN_MM_CMD; " else ""
+            val cleanCmd = if (cleanMm[pkg] ?: true) "$CLEAN_MM_CMD; " else ""
             val ok = runRoot(cleanCmd + "sh $MODULE_ACTION $pkg $ratioArg $monitorArg $lockArg")
             runOnUiThread {
                 toast(if (ok) "正在启动…" else "启动失败，请检查 KernelSU 模块和 root")
@@ -355,6 +355,13 @@ private fun LauncherScreen(
                     }
                 },
                 actions = {
+                    TopAction(
+                        Icons.Rounded.CleaningServices,
+                        "清微信",
+                        onCleanWechat,
+                        iconTint = Color(0xFF07C160),
+                        labelTint = Color(0xFF07C160)
+                    )
                     TopAction(Icons.Rounded.Insights, "战报", onOpenReports)
                     TopAction(
                         Icons.Rounded.Speed,
@@ -370,7 +377,6 @@ private fun LauncherScreen(
                         onToggleStyle
                     )
                     TopAction(Icons.Rounded.RestartAlt, "恢复", onRestore)
-                    TopAction(Icons.Rounded.DeleteSweep, "清微信", onCleanWechat)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF161A21))
             )
