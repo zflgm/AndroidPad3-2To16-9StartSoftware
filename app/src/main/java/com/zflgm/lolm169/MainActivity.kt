@@ -511,7 +511,7 @@ private fun AppGridItem(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
-        RatioBadge(ratioLabel) { onLongPress(pkg) }
+        RatioBadge(ratioLabel, 56.dp) { onLongPress(pkg) }
     }
 }
 
@@ -546,23 +546,25 @@ private fun AppListItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            RatioBadge(ratioLabel) { onLongPress(pkg) }
+            RatioBadge(ratioLabel, 72.dp) { onLongPress(pkg) }
         }
         Text("启动", color = Color(0xFF8B93A3), fontSize = 12.sp)
     }
 }
 
 @Composable
-private fun RatioBadge(label: String, onClick: () -> Unit) {
+private fun RatioBadge(label: String, width: Dp, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .padding(top = 2.dp)
-            .clip(RoundedCornerShape(50))
+            .padding(top = 4.dp)
+            .width(width)
+            .height(32.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF1B2532))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 3.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Text(label, color = Color(0xFF5B9DFF), fontSize = 10.sp)
+        Text(label, color = Color(0xFF5B9DFF), fontSize = 11.sp, maxLines = 1)
     }
 }
 
