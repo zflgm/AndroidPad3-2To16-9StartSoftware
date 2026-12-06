@@ -42,13 +42,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -270,7 +274,7 @@ private fun SessionCard(s: SessionSummary, onClick: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
             StatMini("${s.avgFps}", "平均FPS", Accent, Modifier.weight(1f))
-            StatMini("${s.minFps}", "最低FPS", Orange, Modifier.weight(1f))
+            StatMini("${s.low1Pct}", "1% Low", Orange, Modifier.weight(1f))
             StatMini("${s.jankPct}%", "卡顿", if (s.jankPct > 0) Red else Green, Modifier.weight(1f))
             StatMini("${s.maxTempC.roundToInt()}°", "峰值温度", Red, Modifier.weight(1f))
         }
@@ -320,6 +324,9 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
     val maxC7 = d.c7MaxGhz.maxOrNull() ?: 0f
     val maxGpu = (d.gpuBusy.maxOrNull() ?: 0f).roundToInt()
     val maxTemp = d.tempC.maxOrNull() ?: 0f
+    val span = s.spanSec.toFloat().coerceAtLeast(1f)
+    val winStart = s.winStartSec.toFloat()
+    val winEnd = s.winEndSec.toFloat()
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(14.dp),
@@ -346,6 +353,8 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
                     )
                     Spacer(Modifier.height(3.dp))
                     Text("${s.timeText} · ${s.durationText} · ${s.sampleCount} 个采样点", color = TextDim, fontSize = 11.sp)
+                    Spacer(Modifier.height(2.dp))
+                    Text(windowText(s), color = TextDim, fontSize = 10.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (s.monitor) Tag("监控", Accent)
@@ -357,21 +366,25 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatCell("${s.avgFps}", "平均 FPS", Accent, Modifier.weight(1f))
-                    StatCell("${s.minFps}", "最低 FPS", Orange, Modifier.weight(1f))
-                    StatCell("${s.jankPct}%", "卡顿占比", if (s.jankPct > 0) Red else Green, Modifier.weight(1f))
+                    StatCell("${s.low1Pct}", "1% Low", Orange, Modifier.weight(1f))
+                    StatCell("${s.minFps}", "最低 2s", Muted, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatCell("${s.jankPct}%", "卡顿占比", if (s.jankPct > 0) Red else Green, Modifier.weight(1f))
                     StatCell("${s.c7FullPct}%", "CPU7 满频", Green, Modifier.weight(1f))
                     StatCell(String.format(Locale.US, "%.1f°C", s.maxTempC), "温度峰值", Red, Modifier.weight(1f))
-                    StatCell("${s.sampleCount}", "采样点", TextMain, Modifier.weight(1f))
                 }
             }
         }
         item {
             ChartCard(
                 title = "帧率",
-                subtitle = "峰值 $maxFps FPS",
-                lines = listOf(ChartLine("FPS", Accent, d.fps))
+                subtitle = "全程峰值 $maxFps FPS",
+                lines = listOf(ChartLine("FPS", Accent, d.fps)),
+                elapsed = d.elapsedSec,
+                spanSec = span,
+                windowStart = winStart,
+                windowEnd = winEnd
             )
         }
         item {
@@ -381,22 +394,36 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
                 lines = listOf(
                     ChartLine("上限", Muted, d.c7MaxGhz, widthDp = 4.5f, dashed = true),
                     ChartLine("实际", Orange, d.c7Ghz, widthDp = 3f)
-                )
+                ),
+                elapsed = d.elapsedSec,
+                spanSec = span,
+                windowStart = winStart,
+                windowEnd = winEnd,
+                yDecimals = 1
             )
         }
         item {
             ChartCard(
                 title = "GPU 占用",
-                subtitle = "峰值 $maxGpu%",
+                subtitle = "全程峰值 $maxGpu%",
                 lines = listOf(ChartLine("占用", Green, d.gpuBusy)),
+                elapsed = d.elapsedSec,
+                spanSec = span,
+                windowStart = winStart,
+                windowEnd = winEnd,
                 fixedMax = 100f
             )
         }
         item {
             ChartCard(
                 title = "温度",
-                subtitle = String.format(Locale.US, "峰值 %.1f°C", maxTemp),
-                lines = listOf(ChartLine("CPU/GPU/电池最高温", Red, d.tempC))
+                subtitle = String.format(Locale.US, "全程峰值 %.1f°C", maxTemp),
+                lines = listOf(ChartLine("CPU/GPU/电池最高温", Red, d.tempC)),
+                elapsed = d.elapsedSec,
+                spanSec = span,
+                windowStart = winStart,
+                windowEnd = winEnd,
+                yDecimals = 1
             )
         }
         item { Spacer(Modifier.height(6.dp)) }
@@ -408,8 +435,14 @@ private fun ChartCard(
     title: String,
     subtitle: String,
     lines: List<ChartLine>,
-    fixedMax: Float? = null
+    elapsed: List<Float>,
+    spanSec: Float,
+    windowStart: Float,
+    windowEnd: Float,
+    fixedMax: Float? = null,
+    yDecimals: Int = 0
 ) {
+    val measurer = rememberTextMeasurer()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -428,20 +461,77 @@ private fun ChartCard(
             Text(subtitle, color = TextDim, fontSize = 11.sp)
         }
         Spacer(Modifier.height(10.dp))
-        Canvas(modifier = Modifier.fillMaxWidth().height(132.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(150.dp)) {
+            val leftPad = 34.dp.toPx()
+            val rightPad = 6.dp.toPx()
+            val topPad = 10.dp.toPx()
+            val bottomPad = 20.dp.toPx()
+            val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+            val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
             val peak = lines.maxOfOrNull { line -> line.points.maxOrNull() ?: 0f } ?: 0f
             val top = fixedMax ?: (peak * 1.08f).coerceAtLeast(1f)
-            repeat(4) { i ->
-                val y = size.height * i / 3f
-                drawLine(GridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+            val span = spanSec.coerceAtLeast(1f)
+            fun xOf(sec: Float) = leftPad + (sec / span).coerceIn(0f, 1f) * plotW
+            fun yOf(value: Float) = topPad + plotH - (value / top).coerceIn(0f, 1f) * plotH
+
+            // 剔除段阴影
+            val ws = xOf(windowStart)
+            val we = xOf(windowEnd)
+            val shade = Color.Black.copy(alpha = 0.32f)
+            if (ws > leftPad + 1f) {
+                drawRect(shade, Offset(leftPad, topPad), Size(ws - leftPad, plotH))
             }
+            if (we < leftPad + plotW - 1f) {
+                drawRect(shade, Offset(we, topPad), Size(leftPad + plotW - we, plotH))
+            }
+
+            repeat(4) { i ->
+                val y = topPad + plotH * i / 3f
+                drawLine(GridColor, Offset(leftPad, y), Offset(leftPad + plotW, y), strokeWidth = 1f)
+            }
+
+            // Y 轴刻度
+            val labelStyle = TextStyle(color = TextDim, fontSize = 9.sp)
+            listOf(
+                formatAxis(top, yDecimals) to topPad,
+                formatAxis(top / 2f, yDecimals) to (topPad + plotH / 2f),
+                "0" to (topPad + plotH)
+            ).forEach { (text, centerY) ->
+                val layout = measurer.measure(text, labelStyle)
+                drawText(layout, topLeft = Offset(0f, centerY - layout.size.height / 2f))
+            }
+
+            // X 轴时间刻度
+            listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { f ->
+                val text = clockText((span * f).roundToInt())
+                val layout = measurer.measure(text, labelStyle)
+                val x = (xOf(span * f) - layout.size.width / 2f)
+                    .coerceIn(0f, size.width - layout.size.width)
+                drawText(layout, topLeft = Offset(x, topPad + plotH + 3.dp.toPx()))
+            }
+
+            // 有效段边界
+            val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+            listOf(ws, we).forEach { x ->
+                if (x > leftPad + 1f && x < leftPad + plotW - 1f) {
+                    drawLine(
+                        TextDim,
+                        Offset(x, topPad),
+                        Offset(x, topPad + plotH),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = dash
+                    )
+                }
+            }
+
             lines.forEach { line ->
                 val pts = line.points
                 if (pts.size < 2) return@forEach
                 val path = Path()
                 pts.forEachIndexed { index, value ->
-                    val x = size.width * index / (pts.size - 1).toFloat()
-                    val y = size.height - (value / top).coerceIn(0f, 1f) * size.height
+                    val sec = elapsed.getOrNull(index) ?: (span * index / (pts.size - 1).toFloat())
+                    val x = xOf(sec)
+                    val y = yOf(value)
                     if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
                 val stroke = if (line.dashed) {
@@ -472,5 +562,22 @@ private fun ChartCard(
                 }
             }
         }
+    }
+}
+
+private fun clockText(sec: Int): String =
+    String.format(Locale.US, "%d:%02d", sec / 60, sec % 60)
+
+private fun formatAxis(value: Float, decimals: Int): String =
+    if (decimals <= 0) value.roundToInt().toString()
+    else String.format(Locale.US, "%.${decimals}f", value)
+
+private fun windowText(s: SessionSummary): String {
+    val trimStart = s.winStartSec
+    val trimEnd = (s.spanSec - s.winEndSec).coerceAtLeast(0)
+    return if (trimStart <= 0 && trimEnd <= 0) {
+        "全程统计（未剔除起止段）"
+    } else {
+        "有效段 ${clockText(trimStart)}–${clockText(s.winEndSec)} · 已剔除前 ${clockText(trimStart)} / 后 ${clockText(trimEnd)}"
     }
 }

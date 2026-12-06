@@ -3,6 +3,7 @@ package com.zflgm.lolm169
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private const val SESSIONS_DIR = "/data/local/tmp/lolm_sessions"
@@ -15,10 +16,14 @@ data class SessionSummary(
     val durationSec: Int,
     val sampleCount: Int,
     val avgFps: Int,
+    val low1Pct: Int,
     val minFps: Int,
     val jankPct: Int,
     val c7FullPct: Int,
     val maxTempC: Float,
+    val spanSec: Int,
+    val winStartSec: Int,
+    val winEndSec: Int,
     val monitor: Boolean,
     val lock: Boolean
 ) {
@@ -31,6 +36,7 @@ data class SessionSummary(
 
 data class SessionDetail(
     val summary: SessionSummary,
+    val elapsedSec: List<Float>,
     val fps: List<Float>,
     val c7Ghz: List<Float>,
     val c7MaxGhz: List<Float>,
@@ -39,6 +45,7 @@ data class SessionDetail(
 )
 
 private data class Row(
+    val elapsed: Float,
     val fps: Float,
     val framegap: Float,
     val c7: Float,
@@ -77,6 +84,7 @@ object ReportsStore {
         val (summary, rows) = loadSession(id) ?: return null
         return SessionDetail(
             summary = summary,
+            elapsedSec = rows.map { it.elapsed },
             fps = rows.map { it.fps },
             c7Ghz = rows.map { it.c7 / 1_000_000f },
             c7MaxGhz = rows.map { it.c7max / 1_000_000f },
@@ -107,6 +115,10 @@ object ReportsStore {
 
         var end = 0L
         val rows = ArrayList<Row>()
+        var firstClock: Long? = null
+        var lastClock: Long? = null
+        var dayOffset = 0L
+        var index = 0
         for (line in csv.lineSequence()) {
             val trimmed = line.trim()
             if (trimmed.isEmpty()) continue
@@ -118,8 +130,24 @@ object ReportsStore {
             val t = trimmed.split(' ')
             // 列不完整说明采样行有空字段，跳过以免统计错位
             if (t.size < 17) continue
+            val clock = parseClock(t[0])
+            val elapsed = if (clock == null) {
+                index * 2f
+            } else {
+                var adjusted = clock + dayOffset
+                val prev = lastClock
+                if (prev != null && adjusted < prev - 43200) {
+                    dayOffset += 86400
+                    adjusted += 86400
+                }
+                val first = firstClock ?: adjusted.also { firstClock = it }
+                lastClock = adjusted
+                (adjusted - first).toFloat()
+            }
+            index++
             rows.add(
                 Row(
+                    elapsed = elapsed,
                     fps = t[1].toFloatOrNull() ?: 0f,
                     framegap = t[2].toFloatOrNull() ?: 0f,
                     c7 = t[5].toFloatOrNull() ?: 0f,
@@ -133,16 +161,26 @@ object ReportsStore {
         }
         if (rows.isEmpty()) return null
 
-        val validFps = rows.filter { it.fps > 0f }
+        val span = rows.last().elapsed.takeIf { it > 0f } ?: (rows.size * 2f)
+        val (winStart, winEnd) = effectiveWindow(span)
+        var windowRows = rows.filter { it.elapsed >= winStart && it.elapsed <= winEnd }
+        if (windowRows.isEmpty()) windowRows = rows
+
+        val validFps = windowRows.filter { it.fps > 0f }
         val avgFps = if (validFps.isEmpty()) 0
         else validFps.sumOf { it.fps.toDouble() }.div(validFps.size).roundToInt()
-        val minFps = (validFps.minOfOrNull { it.fps } ?: 0f).toInt()
+        val fpsSorted = validFps.map { it.fps }.sorted()
+        val lowCount = if (fpsSorted.isEmpty()) 0
+        else ceil(fpsSorted.size * 0.01f).toInt().coerceAtLeast(1)
+        val low1Pct = if (fpsSorted.isEmpty()) 0
+        else fpsSorted.take(lowCount).average().roundToInt()
+        val minFps = (fpsSorted.firstOrNull() ?: 0f).toInt()
         val jankPct = if (validFps.isEmpty()) 0
         else validFps.count { it.framegap > 50f } * 100 / validFps.size
-        val c7Rows = rows.filter { it.c7max > 0f }
+        val c7Rows = windowRows.filter { it.c7max > 0f }
         val c7FullPct = if (c7Rows.isEmpty()) 0
         else c7Rows.count { it.c7 >= it.c7max - 1f } * 100 / c7Rows.size
-        val maxTemp = rows.maxOfOrNull { it.tempMax } ?: 0f
+        val maxTemp = windowRows.maxOfOrNull { it.tempMax } ?: 0f
         val duration = if (end > start) (end - start).toInt() else rows.size * 2
 
         val summary = SessionSummary(
@@ -152,14 +190,44 @@ object ReportsStore {
             durationSec = duration,
             sampleCount = rows.size,
             avgFps = avgFps,
+            low1Pct = low1Pct,
             minFps = minFps,
             jankPct = jankPct,
             c7FullPct = c7FullPct,
             maxTempC = maxTemp / 1000f,
+            spanSec = span.roundToInt(),
+            winStartSec = winStart.roundToInt(),
+            winEndSec = winEnd.roundToInt(),
             monitor = meta["monitor"] == "1",
             lock = meta["lock"] == "1"
         )
         return summary to rows
+    }
+
+    /** 剔除开头 3 分钟、结尾 2 分钟；短局按比例收缩，至少保留 60 秒 */
+    private fun effectiveWindow(span: Float): Pair<Float, Float> {
+        if (span < 120f) return 0f to span
+        val trimStart: Float
+        val trimEnd: Float
+        if (span >= 480f) {
+            trimStart = 180f
+            trimEnd = 120f
+        } else {
+            trimStart = span * 0.25f
+            trimEnd = span * 0.15f
+        }
+        val start = trimStart.coerceAtMost((span - 60f).coerceAtLeast(0f))
+        val end = (span - trimEnd).coerceAtLeast(start + 60f).coerceAtMost(span)
+        return if (end - start < 60f) 0f to span else start to end
+    }
+
+    private fun parseClock(text: String): Long? {
+        val parts = text.split(':')
+        if (parts.size != 3) return null
+        val h = parts[0].toLongOrNull() ?: return null
+        val m = parts[1].toLongOrNull() ?: return null
+        val s = parts[2].toLongOrNull() ?: return null
+        return h * 3600 + m * 60 + s
     }
 
     private fun parseIdStart(id: String): Long? {
