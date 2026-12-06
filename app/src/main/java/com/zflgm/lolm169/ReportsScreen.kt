@@ -35,6 +35,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,7 +84,7 @@ private data class ChartLine(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportsScreen(onBack: () -> Unit) {
-    var loadKey by remember { mutableStateOf(0) }
+    var loadKey by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var summaries by remember { mutableStateOf<List<SessionSummary>?>(null) }
     var detailId by remember { mutableStateOf<String?>(null) }
@@ -161,6 +162,9 @@ fun ReportsScreen(onBack: () -> Unit) {
         val context = LocalContext.current
         val titlePkg = detail?.summary?.pkg
             ?: summaries?.firstOrNull { it.id == currentId }?.pkg
+        val titleText = remember(titlePkg) {
+            titlePkg?.let { labelOf(context, it) } ?: "战报详情"
+        }
         Scaffold(
             containerColor = BgColor,
             topBar = {
@@ -168,7 +172,7 @@ fun ReportsScreen(onBack: () -> Unit) {
                     title = {
                         Column {
                             Text(
-                                if (titlePkg != null) labelOf(context, titlePkg) else "战报详情",
+                                titleText,
                                 color = TextMain,
                                 fontSize = 18.sp,
                                 maxLines = 1,
@@ -244,6 +248,7 @@ private fun ErrorBox(modifier: Modifier, buttonText: String, onClick: () -> Unit
 @Composable
 private fun SessionCard(s: SessionSummary, onClick: () -> Unit) {
     val context = LocalContext.current
+    val appLabel = remember(s.pkg) { labelOf(context, s.pkg) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -257,7 +262,7 @@ private fun SessionCard(s: SessionSummary, onClick: () -> Unit) {
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    labelOf(context, s.pkg),
+                    appLabel,
                     color = TextMain,
                     fontSize = 15.sp,
                     maxLines = 1,
@@ -320,6 +325,7 @@ private fun StatCell(value: String, label: String, color: Color, modifier: Modif
 private fun DetailContent(d: SessionDetail, modifier: Modifier) {
     val context = LocalContext.current
     val s = d.summary
+    val appLabel = remember(s.pkg) { labelOf(context, s.pkg) }
     val maxFps = (d.fps.maxOrNull() ?: 0f).roundToInt()
     val maxC7 = d.c7MaxGhz.maxOrNull() ?: 0f
     val maxGpu = (d.gpuBusy.maxOrNull() ?: 0f).roundToInt()
@@ -345,7 +351,7 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        labelOf(context, s.pkg),
+                        appLabel,
                         color = TextMain,
                         fontSize = 16.sp,
                         maxLines = 1,

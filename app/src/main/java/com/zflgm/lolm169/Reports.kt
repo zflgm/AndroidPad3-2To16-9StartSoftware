@@ -59,8 +59,19 @@ object ReportsStore {
     private fun readRoot(command: String): String? {
         return try {
             val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
+            // su 卡在授权弹窗时读流会永久阻塞，用看门狗超时销毁进程
+            val watchdog = Thread {
+                try {
+                    Thread.sleep(20_000L)
+                    process.destroy()
+                } catch (_: InterruptedException) {
+                }
+            }
+            watchdog.isDaemon = true
+            watchdog.start()
             val text = process.inputStream.bufferedReader().use { it.readText() }
             process.waitFor()
+            watchdog.interrupt()
             text
         } catch (_: Exception) {
             null

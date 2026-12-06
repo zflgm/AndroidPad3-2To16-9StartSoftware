@@ -77,7 +77,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import java.io.File
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 private const val MODULE_ACTION = "/data/adb/modules/lolm_169_auto/action.sh"
@@ -306,10 +308,14 @@ class MainActivity : ComponentActivity() {
 
     private fun runRoot(command: String): Boolean {
         return try {
+            // 输出丢弃，避免管道写满导致进程阻塞；加超时防止 su 卡住后台线程
             val process = ProcessBuilder("su", "-c", command)
                 .redirectErrorStream(true)
+                .redirectOutput(File("/dev/null"))
                 .start()
-            process.waitFor() == 0
+            val finished = process.waitFor(25, TimeUnit.SECONDS)
+            if (!finished) process.destroy()
+            finished && process.exitValue() == 0
         } catch (_: Exception) {
             false
         }
@@ -349,7 +355,7 @@ private fun LauncherScreen(
                 title = {
                     Column {
                         Text(
-                            "Release-X",
+                            "Flare",
                             style = TextStyle(
                                 brush = Brush.linearGradient(
                                     listOf(Color(0xFFBFE2FF), Color(0xFF9B7BFF))
