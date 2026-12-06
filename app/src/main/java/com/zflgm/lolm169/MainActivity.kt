@@ -86,7 +86,10 @@ private const val CLEAN_MM_KEY = "cleanmm_"
 private const val WECHAT_PKG = "com.tencent.mm"
 private const val CLEAN_MM_CMD =
     "/system/bin/am force-stop --user 0 $WECHAT_PKG; " +
-        "/system/bin/am force-stop --user 999 $WECHAT_PKG"
+        "/system/bin/am force-stop --user 999 $WECHAT_PKG; " +
+        "for id in \$(dumpsys activity recents | sed -n '/Recent tasks:/,\$p' | " +
+        "grep -o 'Task{[^}]*$WECHAT_PKG[^}]*}' | grep -o '#[0-9]*' | tr -d '#'); do " +
+        "/system/bin/am stack remove \$id >/dev/null 2>&1; done"
 
 private data class RatioOption(val label: String, val arg: String)
 
