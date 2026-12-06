@@ -5,8 +5,8 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_launcher"
-        android:label="视界魔方"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Release-X"
         android:supportsRtl="true"
         android:theme="@style/Theme.Lolm169">
 

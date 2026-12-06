@@ -346,7 +346,7 @@ private fun LauncherScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("视界魔方", color = Color(0xFFE9EEF7), fontSize = 18.sp)
+                        Text("Release-X", color = Color(0xFFE9EEF7), fontSize = 18.sp)
                         Text(
                             "点应用启动，退出自动恢复",
                             color = Color(0xFF8B93A3),
