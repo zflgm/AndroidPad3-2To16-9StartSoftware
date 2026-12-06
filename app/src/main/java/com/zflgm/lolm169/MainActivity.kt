@@ -34,6 +34,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -81,6 +82,11 @@ private const val MODULE_ACTION = "/data/adb/modules/lolm_169_auto/action.sh"
 private const val RECOVER_SCRIPT = "/data/adb/modules/lolm_169_auto/recover.sh"
 private const val RATIO_KEY = "ratio_"
 private const val LOCK_KEY = "lock_"
+private const val CLEAN_MM_KEY = "cleanmm_"
+private const val WECHAT_PKG = "com.tencent.mm"
+private const val CLEAN_MM_CMD =
+    "/system/bin/am force-stop --user 0 $WECHAT_PKG; " +
+        "/system/bin/am force-stop --user 999 $WECHAT_PKG"
 
 private data class RatioOption(val label: String, val arg: String)
 
@@ -101,6 +107,7 @@ class MainActivity : ComponentActivity() {
     private var isGrid by mutableStateOf(true)
     private var ratios by mutableStateOf<Map<String, String>>(emptyMap())
     private var locks by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    private var cleanMm by mutableStateOf<Map<String, Boolean>>(emptyMap())
     private var monitorEnabled by mutableStateOf(false)
     private var showReports by mutableStateOf(false)
     private var ratioPkg by mutableStateOf<String?>(null)
@@ -139,6 +146,7 @@ class MainActivity : ComponentActivity() {
         }
         monitorEnabled = prefs.getBoolean("monitor", false)
         locks = apps.associateWith { pkg -> prefs.getBoolean(LOCK_KEY + pkg, false) }
+        cleanMm = apps.associateWith { pkg -> prefs.getBoolean(CLEAN_MM_KEY + pkg, false) }
 
         setContent {
             MaterialTheme(
@@ -183,6 +191,7 @@ class MainActivity : ComponentActivity() {
                                 ratioPkg = pkg
                             },
                             onOpenReports = { showReports = true },
+                            onCleanWechat = ::cleanWechat,
                             onLaunch = ::launchPackage,
                             onRestore = ::restoreDisplay
                         )
@@ -197,6 +206,11 @@ class MainActivity : ComponentActivity() {
                             onLockChange = { enabled ->
                                 prefs.edit().putBoolean(LOCK_KEY + dialogPkg, enabled).apply()
                                 locks = locks + (dialogPkg to enabled)
+                            },
+                            cleanWechat = cleanMm[dialogPkg] == true,
+                            onCleanChange = { enabled ->
+                                prefs.edit().putBoolean(CLEAN_MM_KEY + dialogPkg, enabled).apply()
+                                cleanMm = cleanMm + (dialogPkg to enabled)
                             },
                             isNew = ratioIsNew,
                             onDismiss = {
@@ -244,8 +258,10 @@ class MainActivity : ComponentActivity() {
         saveApps()
         prefs.edit().remove(RATIO_KEY + pkg).apply()
         prefs.edit().remove(LOCK_KEY + pkg).apply()
+        prefs.edit().remove(CLEAN_MM_KEY + pkg).apply()
         ratios = ratios - pkg
         locks = locks - pkg
+        cleanMm = cleanMm - pkg
     }
 
     private fun launchPackage(pkg: String) {
@@ -261,10 +277,18 @@ class MainActivity : ComponentActivity() {
         thread {
             val monitorArg = if (monitorEnabled) "1" else "0"
             val lockArg = if (locks[pkg] == true) "1" else "0"
-            val ok = runRoot("sh $MODULE_ACTION $pkg $ratioArg $monitorArg $lockArg")
+            val cleanCmd = if (cleanMm[pkg] == true) "$CLEAN_MM_CMD; " else ""
+            val ok = runRoot(cleanCmd + "sh $MODULE_ACTION $pkg $ratioArg $monitorArg $lockArg")
             runOnUiThread {
                 toast(if (ok) "正在启动…" else "启动失败，请检查 KernelSU 模块和 root")
             }
+        }
+    }
+
+    private fun cleanWechat() {
+        thread {
+            val ok = runRoot("$CLEAN_MM_CMD; :")
+            runOnUiThread { toast(if (ok) "微信已清理" else "清理失败，请检查 root") }
         }
     }
 
@@ -306,6 +330,7 @@ private fun LauncherScreen(
     onAdd: () -> Unit,
     onLongPress: (String) -> Unit,
     onOpenReports: () -> Unit,
+    onCleanWechat: () -> Unit,
     onLaunch: (String) -> Unit,
     onRestore: () -> Unit
 ) {
@@ -342,6 +367,7 @@ private fun LauncherScreen(
                         onToggleStyle
                     )
                     TopAction(Icons.Rounded.RestartAlt, "恢复", onRestore)
+                    TopAction(Icons.Rounded.DeleteSweep, "清微信", onCleanWechat)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF161A21))
             )
@@ -537,6 +563,8 @@ private fun RatioDialog(
     currentLabel: String,
     lockEnabled: Boolean,
     onLockChange: (Boolean) -> Unit,
+    cleanWechat: Boolean,
+    onCleanChange: (Boolean) -> Unit,
     isNew: Boolean,
     onDismiss: () -> Unit,
     onPick: (RatioOption) -> Unit,
@@ -608,6 +636,21 @@ private fun RatioDialog(
                             )
                         }
                         Switch(checked = lockEnabled, onCheckedChange = onLockChange)
+                    }
+                    HorizontalDivider(color = Color(0xFF232936), modifier = Modifier.padding(vertical = 8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("启动前清理微信", fontSize = 14.sp)
+                            Text(
+                                "停止微信进程，避免改分辨率后掉平板模式",
+                                color = Color(0xFF8B93A3),
+                                fontSize = 11.sp
+                            )
+                        }
+                        Switch(checked = cleanWechat, onCheckedChange = onCleanChange)
                     }
                     HorizontalDivider(color = Color(0xFF232936), modifier = Modifier.padding(vertical = 8.dp))
                     TextButton(onClick = onRemove) {
