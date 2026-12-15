@@ -21,6 +21,9 @@ data class SessionSummary(
     val jankPct: Int,
     val c7FullPct: Int,
     val maxTempC: Float,
+    val avgTempC: Float,
+    val steadyTempC: Float,
+    val maxFps: Int,
     val spanSec: Int,
     val winStartSec: Int,
     val winEndSec: Int,
@@ -199,6 +202,14 @@ object ReportsStore {
         val c7FullPct = if (c7Rows.isEmpty()) 0
         else c7Rows.count { it.c7 >= it.c7max - 1f } * 100 / c7Rows.size
         val maxTemp = windowRows.maxOfOrNull { it.tempMax } ?: 0f
+        val tempRows = windowRows.filter { it.tempMax > 0f }
+        val avgTemp = if (tempRows.isEmpty()) 0f
+        else tempRows.map { it.tempMax }.average().toFloat()
+        val steadyFrom = winStart + (winEnd - winStart) * 2f / 3f
+        val steadyRows = tempRows.filter { it.elapsed >= steadyFrom }
+        val steadyTemp = if (steadyRows.isEmpty()) avgTemp
+        else steadyRows.map { it.tempMax }.average().toFloat()
+        val maxFps = (validFps.maxOfOrNull { it.fps } ?: 0f).roundToInt()
         val duration = if (end > start) (end - start).toInt() else rows.size * 2
 
         val summary = SessionSummary(
@@ -213,6 +224,9 @@ object ReportsStore {
             jankPct = jankPct,
             c7FullPct = c7FullPct,
             maxTempC = maxTemp / 1000f,
+            avgTempC = avgTemp / 1000f,
+            steadyTempC = steadyTemp / 1000f,
+            maxFps = maxFps,
             spanSec = span.roundToInt(),
             winStartSec = winStart.roundToInt(),
             winEndSec = winEnd.roundToInt(),
@@ -255,4 +269,47 @@ object ReportsStore {
             null
         }
     }
+}
+
+data class SessionScore(
+    val total: Int,
+    val smooth: Int,
+    val stable: Int,
+    val jank: Int,
+    val thermal: Int
+) {
+    val grade: String
+        get() = when {
+            total >= 90 -> "优秀"
+            total >= 80 -> "良好"
+            total >= 70 -> "一般"
+            total >= 60 -> "偏弱"
+            else -> "较差"
+        }
+}
+
+/** 综合评分：流畅度 35%、稳定性 25%、卡顿 25%、温控 15% */
+fun scoreOf(s: SessionSummary): SessionScore {
+    val highRefresh = s.pkg == "com.tencent.lolm" || s.pkg == "com.tencent.tmgp.sgame"
+    val target = when {
+        highRefresh -> 120f
+        s.maxFps <= 62 -> 60f
+        s.maxFps <= 95 -> 90f
+        else -> 120f
+    }
+    val smooth = (s.avgFps / target * 100f).coerceIn(0f, 100f).roundToInt()
+    val stable = if (s.avgFps <= 0) 0
+    else (s.low1Pct.toFloat() / s.avgFps * 100f).coerceIn(0f, 100f).roundToInt()
+    val jank = (100 - s.jankPct * 2).coerceIn(0, 100)
+    val t = s.steadyTempC
+    val thermal = when {
+        t <= 0f -> 0
+        t <= 70f -> 100
+        t <= 80f -> (100f - (t - 70f)).roundToInt()
+        t <= 90f -> (90f - (t - 80f) * 2f).roundToInt()
+        t <= 100f -> (70f - (t - 90f) * 4f).roundToInt().coerceAtLeast(20)
+        else -> 20
+    }
+    val total = (smooth * 0.35f + stable * 0.25f + jank * 0.25f + thermal * 0.15f).roundToInt()
+    return SessionScore(total, smooth, stable, jank, thermal)
 }

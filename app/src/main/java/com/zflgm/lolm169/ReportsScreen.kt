@@ -316,6 +316,27 @@ private fun SessionCard(s: SessionSummary, onClick: () -> Unit, onDelete: () -> 
                 if (s.monitor) Tag("监控", Accent)
                 if (s.lock) Tag("锁频", Orange)
             }
+            val score = remember(s.id) { scoreOf(s) }
+            val scoreTint = when {
+                score.total >= 90 -> Green
+                score.total >= 80 -> Accent
+                score.total >= 70 -> Orange
+                else -> Red
+            }
+            Spacer(Modifier.width(2.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(scoreTint.copy(alpha = 0.16f))
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    "${score.total}",
+                    color = scoreTint,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             Spacer(Modifier.width(2.dp))
             IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
                 Icon(
@@ -331,7 +352,7 @@ private fun SessionCard(s: SessionSummary, onClick: () -> Unit, onDelete: () -> 
             StatMini("${s.avgFps}", "平均FPS", Accent, Modifier.weight(1f))
             StatMini("${s.low1Pct}", "1% Low", Orange, Modifier.weight(1f))
             StatMini("${s.jankPct}%", "卡顿", if (s.jankPct > 0) Red else Green, Modifier.weight(1f))
-            StatMini("${s.maxTempC.roundToInt()}°", "峰值温度", Red, Modifier.weight(1f))
+            StatMini("${s.avgTempC.roundToInt()}°", "平均温度", Red, Modifier.weight(1f))
         }
     }
 }
@@ -368,6 +389,72 @@ private fun StatCell(value: String, label: String, color: Color, modifier: Modif
         Text(value, color = color, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(2.dp))
         Text(label, color = TextDim, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun ScoreCard(score: SessionScore) {
+    val color = when {
+        score.total >= 90 -> Green
+        score.total >= 80 -> Accent
+        score.total >= 70 -> Orange
+        else -> Red
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardColor)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.width(92.dp)
+        ) {
+            Text("${score.total}", color = color, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+            Text("综合评分", color = TextDim, fontSize = 10.sp)
+            Spacer(Modifier.height(5.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(color.copy(alpha = 0.16f))
+                    .padding(horizontal = 9.dp, vertical = 2.dp)
+            ) {
+                Text(score.grade, color = color, fontSize = 10.sp)
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScoreBar("流畅度", score.smooth, Accent)
+            ScoreBar("稳定性", score.stable, Green)
+            ScoreBar("卡顿控制", score.jank, Orange)
+            ScoreBar("温控", score.thermal, Red)
+        }
+    }
+}
+
+@Composable
+private fun ScoreBar(label: String, value: Int, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = TextDim, fontSize = 11.sp, modifier = Modifier.width(52.dp))
+        Box(
+            Modifier
+                .weight(1f)
+                .height(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(GridColor)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth((value / 100f).coerceIn(0f, 1f))
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(color)
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("$value", color = TextMain, fontSize = 11.sp, modifier = Modifier.width(22.dp))
     }
 }
 
@@ -418,6 +505,7 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
                 }
             }
         }
+        item { ScoreCard(scoreOf(s)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -428,7 +516,7 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatCell("${s.jankPct}%", "卡顿占比", if (s.jankPct > 0) Red else Green, Modifier.weight(1f))
                     StatCell("${s.c7FullPct}%", "CPU7 满频", Green, Modifier.weight(1f))
-                    StatCell(String.format(Locale.US, "%.1f°C", s.maxTempC), "温度峰值", Red, Modifier.weight(1f))
+                    StatCell(String.format(Locale.US, "%.1f°C", s.avgTempC), "平均温度", Red, Modifier.weight(1f))
                 }
             }
         }
@@ -473,7 +561,13 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
         item {
             ChartCard(
                 title = "温度",
-                subtitle = String.format(Locale.US, "全程峰值 %.1f°C", maxTemp),
+                subtitle = String.format(
+                    Locale.US,
+                    "平均 %.1f°C · 稳态 %.1f°C · 峰值 %.1f°C",
+                    s.avgTempC,
+                    s.steadyTempC,
+                    s.maxTempC
+                ),
                 lines = listOf(ChartLine("CPU/GPU/电池最高温", Red, d.tempC)),
                 elapsed = d.elapsedSec,
                 spanSec = span,
