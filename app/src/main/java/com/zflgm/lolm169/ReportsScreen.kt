@@ -62,16 +62,16 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val BgColor = Color(0xFF070A12)
-private val CardColor = Color(0xFF101725)
-private val TextMain = Color(0xFFE8F0FB)
-private val TextDim = Color(0xFF8B97AC)
-private val Accent = Color(0xFF7CC4FF)
-private val GridColor = Color(0xFF1D2739)
-private val Green = Color(0xFF4DD0A1)
-private val Orange = Color(0xFFFFB74D)
-private val Red = Color(0xFFFF6B6B)
-private val Muted = Color(0xFF55607A)
+private val BgColor: Color @Composable get() = FlareBg
+private val CardColor: Color @Composable get() = FlareCard
+private val TextMain: Color @Composable get() = FlareText
+private val TextDim: Color @Composable get() = FlareDim
+private val Accent: Color @Composable get() = FlareAccent
+private val GridColor: Color @Composable get() = FlareLine
+private val Green: Color @Composable get() = FlareGreen
+private val Orange: Color @Composable get() = FlareAmber
+private val Red: Color @Composable get() = FlareRed
+private val Muted: Color @Composable get() = FlareFaint
 
 private data class ChartLine(
     val label: String,
@@ -238,7 +238,7 @@ private fun ErrorBox(modifier: Modifier, buttonText: String, onClick: () -> Unit
         Spacer(Modifier.height(16.dp))
         Button(
             onClick = onClick,
-            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF04101F))
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = FlareOnAccent)
         ) {
             Text(buttonText)
         }
@@ -467,6 +467,8 @@ private fun ChartCard(
             Text(subtitle, color = TextDim, fontSize = 11.sp)
         }
         Spacer(Modifier.height(10.dp))
+        val gridColor = GridColor
+        val axisColor = TextDim
         Canvas(modifier = Modifier.fillMaxWidth().height(150.dp)) {
             val leftPad = 34.dp.toPx()
             val rightPad = 6.dp.toPx()
@@ -493,11 +495,11 @@ private fun ChartCard(
 
             repeat(4) { i ->
                 val y = topPad + plotH * i / 3f
-                drawLine(GridColor, Offset(leftPad, y), Offset(leftPad + plotW, y), strokeWidth = 1f)
+                drawLine(gridColor, Offset(leftPad, y), Offset(leftPad + plotW, y), strokeWidth = 1f)
             }
 
             // Y 轴刻度
-            val labelStyle = TextStyle(color = TextDim, fontSize = 9.sp)
+            val labelStyle = TextStyle(color = axisColor, fontSize = 9.sp)
             listOf(
                 formatAxis(top, yDecimals) to topPad,
                 formatAxis(top / 2f, yDecimals) to (topPad + plotH / 2f),
@@ -521,7 +523,7 @@ private fun ChartCard(
             listOf(ws, we).forEach { x ->
                 if (x > leftPad + 1f && x < leftPad + plotW - 1f) {
                     drawLine(
-                        TextDim,
+                        axisColor,
                         Offset(x, topPad),
                         Offset(x, topPad + plotH),
                         strokeWidth = 1.dp.toPx(),

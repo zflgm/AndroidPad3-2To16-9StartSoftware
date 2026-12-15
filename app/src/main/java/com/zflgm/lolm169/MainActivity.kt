@@ -10,12 +10,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,6 +29,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.view.WindowCompat
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -38,6 +42,7 @@ private const val MODE_KEY = "mode_"
 private const val CLEAN_MM_KEY = "cleanmm_"
 private const val RECORD_KEY = "record_"
 private const val DEFAULT_MODE_KEY = "default_mode"
+private const val APPEARANCE_KEY = "appearance"
 private const val WECHAT_PKG = "com.tencent.mm"
 private const val CLEAN_MM_CMD =
     "/system/bin/am force-stop --user 0 $WECHAT_PKG; " +
@@ -72,6 +77,7 @@ class MainActivity : ComponentActivity() {
     private var records by mutableStateOf<Map<String, Boolean>>(emptyMap())
     private var defaultRecord by mutableStateOf(false)
     private var defaultMode by mutableStateOf(DEFAULT_MODE)
+    private var appearance by mutableStateOf("dark")
     private var pendingRestore by mutableStateOf<PendingRestore?>(null)
 
     private val pickApp = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -106,6 +112,7 @@ class MainActivity : ComponentActivity() {
         isGrid = prefs.getBoolean("grid", true)
         defaultRecord = prefs.getBoolean("monitor", false)
         defaultMode = prefs.getString(DEFAULT_MODE_KEY, DEFAULT_MODE) ?: DEFAULT_MODE
+        appearance = prefs.getString(APPEARANCE_KEY, "dark") ?: "dark"
         ratios = apps.associateWith { pkg ->
             prefs.getString(RATIO_KEY + pkg, DEFAULT_RATIO.label) ?: DEFAULT_RATIO.label
         }
@@ -121,16 +128,39 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val dark = when (appearance) {
+                "light" -> false
+                "system" -> isSystemInDarkTheme()
+                else -> true
+            }
+            LaunchedEffect(dark) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
             MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = Color(0xFF7CC4FF),
-                    background = Color(0xFF070A12),
-                    surface = Color(0xFF101725),
-                    onPrimary = Color(0xFF04101F),
-                    onBackground = Color(0xFFE8F0FB),
-                    onSurface = Color(0xFFE8F0FB)
-                )
+                colorScheme = if (dark) {
+                    darkColorScheme(
+                        primary = DarkFlarePalette.accent,
+                        background = DarkFlarePalette.bg,
+                        surface = DarkFlarePalette.card,
+                        onPrimary = DarkFlarePalette.onAccent,
+                        onBackground = DarkFlarePalette.text,
+                        onSurface = DarkFlarePalette.text
+                    )
+                } else {
+                    lightColorScheme(
+                        primary = LightFlarePalette.accent,
+                        background = LightFlarePalette.bg,
+                        surface = LightFlarePalette.card,
+                        onPrimary = LightFlarePalette.onAccent,
+                        onBackground = LightFlarePalette.text,
+                        onSurface = LightFlarePalette.text
+                    )
+                }
             ) {
+                FlareTheme(dark) {
                 FlareApp(
                     apps = apps,
                     isGrid = isGrid,
@@ -140,6 +170,7 @@ class MainActivity : ComponentActivity() {
                     records = records,
                     defaultRecord = defaultRecord,
                     defaultMode = defaultMode,
+                    appearance = appearance,
                     pendingRestore = pendingRestore,
                     onToggleDefaultRecord = {
                         defaultRecord = !defaultRecord
@@ -166,6 +197,10 @@ class MainActivity : ComponentActivity() {
                         prefs.edit().putString(DEFAULT_MODE_KEY, mode).apply()
                         thread { UperfStore.saveDefaultMode(mode) }
                     },
+                    onAppearanceChange = { value ->
+                        appearance = value
+                        prefs.edit().putString(APPEARANCE_KEY, value).apply()
+                    },
                     onUndoRestore = { pending ->
                         thread {
                             val ok = UperfStore.setMode(pending.gameMode)
@@ -185,6 +220,7 @@ class MainActivity : ComponentActivity() {
                     onCleanWechat = ::cleanWechat,
                     onRestore = ::restoreDisplay
                 )
+                }
             }
         }
     }
@@ -311,7 +347,7 @@ internal fun AppIcon(pm: PackageManager, pkg: String, size: Dp) {
             modifier = Modifier
                 .size(size)
                 .clip(RoundedCornerShape(size / 4f))
-                .background(Color(0xFF1D2739))
+                .background(FlareLine)
         )
     }
 }

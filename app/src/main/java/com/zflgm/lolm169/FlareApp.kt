@@ -85,6 +85,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -92,6 +93,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,17 +112,110 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal val FlareBg = Color(0xFF070A12)
-internal val FlareCard = Color(0xFF101725)
-internal val FlareCardHi = Color(0xFF14263A)
-internal val FlareText = Color(0xFFE8F0FB)
-internal val FlareDim = Color(0xFF8B97AC)
-internal val FlareAccent = Color(0xFF7CC4FF)
-internal val FlareViolet = Color(0xFF9B7BFF)
-internal val FlareLine = Color(0xFF1D2739)
-internal val FlareGreen = Color(0xFF4DD0A1)
-internal val FlareAmber = Color(0xFFFFB74D)
-internal val FlareRed = Color(0xFFFF6B6B)
+internal data class FlarePalette(
+    val isDark: Boolean,
+    val bg: Color,
+    val bgTop: Color,
+    val card: Color,
+    val text: Color,
+    val dim: Color,
+    val faint: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val violet: Color,
+    val line: Color,
+    val green: Color,
+    val greenSoft: Color,
+    val amber: Color,
+    val red: Color,
+    val consoleTop: Color,
+    val logoStart: Color
+)
+
+internal val DarkFlarePalette = FlarePalette(
+    isDark = true,
+    bg = Color(0xFF070A12),
+    bgTop = Color(0xFF0B1120),
+    card = Color(0xFF101725),
+    text = Color(0xFFE8F0FB),
+    dim = Color(0xFF8B97AC),
+    faint = Color(0xFF55607A),
+    accent = Color(0xFF7CC4FF),
+    onAccent = Color(0xFF04101F),
+    violet = Color(0xFF9B7BFF),
+    line = Color(0xFF1D2739),
+    green = Color(0xFF4DD0A1),
+    greenSoft = Color(0xFF14261F),
+    amber = Color(0xFFFFB74D),
+    red = Color(0xFFFF6B6B),
+    consoleTop = Color(0xFF0B1220),
+    logoStart = Color(0xFFBFE2FF)
+)
+
+internal val LightFlarePalette = FlarePalette(
+    isDark = false,
+    bg = Color(0xFFF2F5FA),
+    bgTop = Color(0xFFE6EDF8),
+    card = Color(0xFFFFFFFF),
+    text = Color(0xFF111A26),
+    dim = Color(0xFF5D6A7C),
+    faint = Color(0xFF8A96A8),
+    accent = Color(0xFF1F6FEB),
+    onAccent = Color(0xFFFFFFFF),
+    violet = Color(0xFF6C4CE0),
+    line = Color(0xFFDCE3ED),
+    green = Color(0xFF0E8A5F),
+    greenSoft = Color(0xFFE3F4EC),
+    amber = Color(0xFFB26A00),
+    red = Color(0xFFC0392B),
+    consoleTop = Color(0xFFEAF0F9),
+    logoStart = Color(0xFF2F7FE8)
+)
+
+internal val LocalFlarePalette = staticCompositionLocalOf { DarkFlarePalette }
+
+@Composable
+internal fun FlareTheme(dark: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalFlarePalette provides if (dark) DarkFlarePalette else LightFlarePalette,
+        content = content
+    )
+}
+
+internal val FlareBg: Color
+    @Composable get() = LocalFlarePalette.current.bg
+internal val FlareBgTop: Color
+    @Composable get() = LocalFlarePalette.current.bgTop
+internal val FlareCard: Color
+    @Composable get() = LocalFlarePalette.current.card
+internal val FlareCardHi: Color
+    @Composable get() = LocalFlarePalette.current.card
+internal val FlareText: Color
+    @Composable get() = LocalFlarePalette.current.text
+internal val FlareDim: Color
+    @Composable get() = LocalFlarePalette.current.dim
+internal val FlareFaint: Color
+    @Composable get() = LocalFlarePalette.current.faint
+internal val FlareAccent: Color
+    @Composable get() = LocalFlarePalette.current.accent
+internal val FlareOnAccent: Color
+    @Composable get() = LocalFlarePalette.current.onAccent
+internal val FlareViolet: Color
+    @Composable get() = LocalFlarePalette.current.violet
+internal val FlareLine: Color
+    @Composable get() = LocalFlarePalette.current.line
+internal val FlareGreen: Color
+    @Composable get() = LocalFlarePalette.current.green
+internal val FlareGreenSoft: Color
+    @Composable get() = LocalFlarePalette.current.greenSoft
+internal val FlareAmber: Color
+    @Composable get() = LocalFlarePalette.current.amber
+internal val FlareRed: Color
+    @Composable get() = LocalFlarePalette.current.red
+internal val FlareConsoleTop: Color
+    @Composable get() = LocalFlarePalette.current.consoleTop
+internal val FlareLogoStart: Color
+    @Composable get() = LocalFlarePalette.current.logoStart
 
 /** 每个模式一套独立的强调色、光晕色、图标和渐变。 */
 private data class ModeVisual(
@@ -130,43 +225,52 @@ private data class ModeVisual(
     val gradient: List<Color>
 )
 
-private fun modeVisual(value: String): ModeVisual = when (value) {
-    "powersave" -> ModeVisual(
-        accent = Color(0xFF4DD0A1),
-        glow = Color(0xFF123A2C),
-        icon = Icons.Rounded.BatterySaver,
-        gradient = listOf(Color(0xFF6FE7BE), Color(0xFF2E9E7A))
-    )
-    "balance" -> ModeVisual(
-        accent = Color(0xFF6FC3FF),
-        glow = Color(0xFF122A44),
-        icon = Icons.Rounded.Balance,
-        gradient = listOf(Color(0xFF9BD8FF), Color(0xFF3A7BD5))
-    )
-    "performance" -> ModeVisual(
-        accent = Color(0xFF9B7BFF),
-        glow = Color(0xFF231A44),
-        icon = Icons.Rounded.Speed,
-        gradient = listOf(Color(0xFFC0A8FF), Color(0xFF7B5CFF))
-    )
-    "fast" -> ModeVisual(
-        accent = Color(0xFFFFB74D),
-        glow = Color(0xFF3F2A0C),
-        icon = Icons.Rounded.Bolt,
-        gradient = listOf(Color(0xFFFFD08A), Color(0xFFFF9E3D))
-    )
-    "crazy" -> ModeVisual(
-        accent = Color(0xFFFF5C8A),
-        glow = Color(0xFF3F0F1F),
-        icon = Icons.Rounded.LocalFireDepartment,
-        gradient = listOf(Color(0xFFFF8FB0), Color(0xFFFF3D6E))
-    )
-    else -> ModeVisual(
-        accent = FlareAccent,
-        glow = Color(0xFF10202F),
-        icon = Icons.Rounded.Speed,
-        gradient = listOf(FlareAccent, FlareViolet)
-    )
+@Composable
+private fun modeVisual(value: String): ModeVisual {
+    val dark = LocalFlarePalette.current.isDark
+    return when (value) {
+        "powersave" -> ModeVisual(
+            accent = if (dark) Color(0xFF4DD0A1) else Color(0xFF0E8A5F),
+            glow = Color(0xFF123A2C),
+            icon = Icons.Rounded.BatterySaver,
+            gradient = if (dark) listOf(Color(0xFF6FE7BE), Color(0xFF2E9E7A))
+            else listOf(Color(0xFF34C795), Color(0xFF0E8A5F))
+        )
+        "balance" -> ModeVisual(
+            accent = if (dark) Color(0xFF6FC3FF) else Color(0xFF1F6FEB),
+            glow = Color(0xFF122A44),
+            icon = Icons.Rounded.Balance,
+            gradient = if (dark) listOf(Color(0xFF9BD8FF), Color(0xFF3A7BD5))
+            else listOf(Color(0xFF5B9DF5), Color(0xFF1F6FEB))
+        )
+        "performance" -> ModeVisual(
+            accent = if (dark) Color(0xFF9B7BFF) else Color(0xFF6C4CE0),
+            glow = Color(0xFF231A44),
+            icon = Icons.Rounded.Speed,
+            gradient = if (dark) listOf(Color(0xFFC0A8FF), Color(0xFF7B5CFF))
+            else listOf(Color(0xFF9A80F0), Color(0xFF6C4CE0))
+        )
+        "fast" -> ModeVisual(
+            accent = if (dark) Color(0xFFFFB74D) else Color(0xFFB26A00),
+            glow = Color(0xFF3F2A0C),
+            icon = Icons.Rounded.Bolt,
+            gradient = if (dark) listOf(Color(0xFFFFD08A), Color(0xFFFF9E3D))
+            else listOf(Color(0xFFE09B3D), Color(0xFFB26A00))
+        )
+        "crazy" -> ModeVisual(
+            accent = if (dark) Color(0xFFFF5C8A) else Color(0xFFC2185B),
+            glow = Color(0xFF3F0F1F),
+            icon = Icons.Rounded.LocalFireDepartment,
+            gradient = if (dark) listOf(Color(0xFFFF8FB0), Color(0xFFFF3D6E))
+            else listOf(Color(0xFFE85C8C), Color(0xFFC2185B))
+        )
+        else -> ModeVisual(
+            accent = FlareAccent,
+            glow = Color(0xFF10202F),
+            icon = Icons.Rounded.Speed,
+            gradient = listOf(FlareAccent, FlareViolet)
+        )
+    }
 }
 
 /** 带呼吸和扩散波纹的状态点。 */
@@ -253,6 +357,7 @@ internal fun FlareApp(
     records: Map<String, Boolean>,
     defaultRecord: Boolean,
     defaultMode: String,
+    appearance: String,
     pendingRestore: PendingRestore?,
     onToggleDefaultRecord: () -> Unit,
     onToggleStyle: () -> Unit,
@@ -261,6 +366,7 @@ internal fun FlareApp(
     onLaunch: (String, String, String, Boolean, Boolean) -> Unit,
     onRemove: (String) -> Unit,
     onDefaultModeChange: (String) -> Unit,
+    onAppearanceChange: (String) -> Unit,
     onUndoRestore: (PendingRestore) -> Unit,
     onDismissRestore: () -> Unit,
     onCleanWechat: () -> Unit,
@@ -279,7 +385,7 @@ internal fun FlareApp(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0B1120), FlareBg)))
+            .background(Brush.verticalGradient(listOf(FlareBgTop, FlareBg)))
     ) {
         Box(
             Modifier
@@ -330,8 +436,10 @@ internal fun FlareApp(
                         FlareSection.Settings -> SettingsPage(
                             defaultRecord = defaultRecord,
                             defaultMode = defaultMode,
+                            appearance = appearance,
                             onToggleDefaultRecord = onToggleDefaultRecord,
                             onDefaultModeChange = onDefaultModeChange,
+                            onAppearanceChange = onAppearanceChange,
                             onCleanWechat = onCleanWechat,
                             onRestore = onRestore
                         )
@@ -376,13 +484,13 @@ private fun FlareNavRail(
         modifier = Modifier
             .width(216.dp)
             .fillMaxHeight()
-            .background(FlareCard.copy(alpha = 0.74f))
+            .background(FlareCard.copy(alpha = if (LocalFlarePalette.current.isDark) 0.74f else 0.86f))
             .padding(horizontal = 14.dp, vertical = 20.dp)
     ) {
         Text(
             "Flare",
             style = TextStyle(
-                brush = Brush.linearGradient(listOf(Color(0xFFBFE2FF), FlareViolet)),
+                brush = Brush.linearGradient(listOf(FlareLogoStart, FlareViolet)),
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -411,7 +519,7 @@ private fun FlareNavRail(
         }
         Spacer(Modifier.weight(1f))
         Text("Uperf Game Turbo", color = FlareDim, fontSize = 10.sp)
-        Text("Flare 1.5.1", color = Color(0xFF55607A), fontSize = 10.sp)
+        Text("Flare 1.6", color = FlareFaint, fontSize = 10.sp)
     }
 }
 
@@ -610,7 +718,7 @@ private fun PendingRestoreBanner(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF14261F))
+            .background(FlareGreenSoft)
             .border(BorderStroke(1.dp, FlareGreen.copy(alpha = 0.35f)), RoundedCornerShape(16.dp))
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -746,11 +854,14 @@ private fun FlareModeCard(
     onSelect: (String) -> Unit
 ) {
     val visual = modeVisual(mode.value)
+    val isDark = LocalFlarePalette.current.isDark
     val selected = snapshot.mode == mode.value
     val enabled = snapshot.available && applying == null && !restoring
     val interaction = remember { MutableInteractionSource() }
     val background by animateColorAsState(
-        targetValue = if (selected) visual.glow.copy(alpha = 0.62f) else FlareCard,
+        targetValue = if (selected) {
+            if (isDark) visual.glow.copy(alpha = 0.62f) else visual.accent.copy(alpha = 0.10f)
+        } else FlareCard,
         animationSpec = tween(260, easing = FastOutSlowInEasing),
         label = "modeBg"
     )
@@ -836,7 +947,7 @@ private fun FlareModeCard(
         Spacer(Modifier.weight(1f))
         Text(
             mode.value,
-            color = if (selected) visual.accent.copy(alpha = 0.75f) else Color(0xFF55607A),
+            color = if (selected) visual.accent.copy(alpha = 0.75f) else FlareFaint,
             fontSize = 9.sp
         )
     }
@@ -915,7 +1026,7 @@ private fun GamesPage(
                 }
                 Button(
                     onClick = onAdd,
-                    colors = ButtonDefaults.buttonColors(containerColor = FlareAccent, contentColor = Color(0xFF04101F)),
+                    colors = ButtonDefaults.buttonColors(containerColor = FlareAccent, contentColor = FlareOnAccent),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1015,7 +1126,7 @@ private fun GameCard(
                     .background(FlareAccent),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF04101F), modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = FlareOnAccent, modifier = Modifier.size(14.dp))
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -1085,8 +1196,10 @@ private fun MiniBadge(label: String, color: Color) {
 private fun SettingsPage(
     defaultRecord: Boolean,
     defaultMode: String,
+    appearance: String,
     onToggleDefaultRecord: () -> Unit,
     onDefaultModeChange: (String) -> Unit,
+    onAppearanceChange: (String) -> Unit,
     onCleanWechat: () -> Unit,
     onRestore: () -> Unit
 ) {
@@ -1115,6 +1228,29 @@ private fun SettingsPage(
             }
         }
         SettingsCard {
+            Column(Modifier.padding(16.dp)) {
+                Text("外观", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("深色、浅色，或跟随系统", color = FlareDim, fontSize = 11.sp)
+                Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "dark" to "深色",
+                        "light" to "浅色",
+                        "system" to "跟随系统"
+                    ).forEach { (value, label) ->
+                        SelectChip(
+                            label = label,
+                            selected = appearance == value,
+                            onClick = { onAppearanceChange(value) }
+                        )
+                    }
+                }
+            }
+        }
+        SettingsCard {
             SettingActionRow("清微信", "停止微信进程并移除最近任务卡片", onCleanWechat)
         }
         SettingsCard {
@@ -1124,7 +1260,7 @@ private fun SettingsPage(
             Column(Modifier.padding(16.dp)) {
                 Text("关于", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                Text("Flare 性能调度器 1.5.1", color = FlareDim, fontSize = 12.sp)
+                Text("Flare 性能调度器 1.6", color = FlareDim, fontSize = 12.sp)
                 Text("模块：lolm_169_auto · Uperf Game Turbo", color = FlareDim, fontSize = 11.sp)
             }
         }
@@ -1224,7 +1360,7 @@ private fun LaunchConsole(
                     scaleX = s
                     scaleY = s
                 }
-                .background(Brush.verticalGradient(listOf(Color(0xFF0B1220), FlareBg, FlareBg)))
+            .background(Brush.verticalGradient(listOf(FlareConsoleTop, FlareBg, FlareBg)))
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
@@ -1247,7 +1383,7 @@ private fun LaunchConsole(
                     onClick = { onLaunch(ratio, selectedMode, clean, recordEnabled) },
                     modifier = Modifier.height(44.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = FlareAccent, contentColor = Color(0xFF04101F))
+                    colors = ButtonDefaults.buttonColors(containerColor = FlareAccent, contentColor = FlareOnAccent)
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -1358,7 +1494,12 @@ private fun ConsoleHero(
                 Modifier
                     .size(132.dp)
                     .background(
-                        Brush.radialGradient(listOf(FlareViolet.copy(alpha = 0.28f), Color.Transparent)),
+                        Brush.radialGradient(
+                            listOf(
+                                FlareViolet.copy(alpha = if (LocalFlarePalette.current.isDark) 0.28f else 0.14f),
+                                Color.Transparent
+                            )
+                        ),
                         RoundedCornerShape(50)
                     )
             )
