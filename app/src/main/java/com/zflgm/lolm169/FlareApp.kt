@@ -25,6 +25,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,25 +95,36 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal data class FlarePalette(
@@ -378,6 +391,7 @@ internal fun FlareApp(
     val section = FlareSection.valueOf(sectionName)
     var reportsOpen by rememberSaveable { mutableStateOf(false) }
     var consolePkg by rememberSaveable { mutableStateOf<String?>(null) }
+    var consoleOrigin by remember { mutableStateOf<Offset?>(null) }
     val isDark = LocalFlarePalette.current.isDark
 
     if (reportsOpen) {
@@ -436,7 +450,10 @@ internal fun FlareApp(
                             pendingRestore = pendingRestore,
                             onToggleStyle = onToggleStyle,
                             onAdd = onAdd,
-                            onOpenConsole = { consolePkg = it },
+                            onOpenConsole = { pkg, origin ->
+                                consoleOrigin = origin
+                                consolePkg = pkg
+                            },
                             onUndoRestore = onUndoRestore,
                             onDismissRestore = onDismissRestore
                         )
@@ -465,6 +482,7 @@ internal fun FlareApp(
             cleanWechat = cleanMm[pkg] ?: true,
             record = records[pkg] ?: defaultRecord,
             defaultMode = defaultMode,
+            origin = consoleOrigin,
             onLaunch = { ratio, mode, clean, record ->
                 consolePkg = null
                 onLaunch(pkg, ratio, mode, clean, record)
@@ -533,7 +551,7 @@ private fun FlareNavRail(
         }
         Spacer(Modifier.weight(1f))
         Text("Uperf Game Turbo", color = FlareDim, fontSize = 10.sp)
-        Text("Flare 1.6.1", color = FlareFaint, fontSize = 10.sp)
+        Text("Flare 1.6.2", color = FlareFaint, fontSize = 10.sp)
     }
 }
 
@@ -1059,7 +1077,7 @@ private fun GamesPage(
     pendingRestore: PendingRestore?,
     onToggleStyle: () -> Unit,
     onAdd: () -> Unit,
-    onOpenConsole: (String) -> Unit,
+    onOpenConsole: (String, Offset) -> Unit,
     onUndoRestore: (PendingRestore) -> Unit,
     onDismissRestore: () -> Unit
 ) {
@@ -1120,7 +1138,7 @@ private fun GamesPage(
                         ratioLabel = ratios[pkg] ?: DEFAULT_RATIO.label,
                         mode = modes[pkg] ?: GLOBAL_MODE,
                         modifier = Modifier.animateItem(),
-                        onClick = { onOpenConsole(pkg) }
+                        onClick = { origin -> onOpenConsole(pkg, origin) }
                     )
                 }
             }
@@ -1135,7 +1153,7 @@ private fun GamesPage(
                         ratioLabel = ratios[pkg] ?: DEFAULT_RATIO.label,
                         mode = modes[pkg] ?: GLOBAL_MODE,
                         modifier = Modifier.animateItem(),
-                        onClick = { onOpenConsole(pkg) }
+                        onClick = { origin -> onOpenConsole(pkg, origin) }
                     )
                 }
             }
@@ -1149,12 +1167,17 @@ private fun GameCard(
     ratioLabel: String,
     mode: String,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: (Offset) -> Unit
 ) {
     val context = LocalContext.current
     val label = remember(pkg) { labelOf(context, pkg) }
     val pm = context.packageManager
     val interaction = remember { MutableInteractionSource() }
+    val halo = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val modeColor = if (mode == GLOBAL_MODE) FlareAccent else modeVisual(mode).accent
+    var cardCenter by remember { mutableStateOf(Offset.Zero) }
     Column(
         modifier = modifier
             .pressScale(interaction)
@@ -1162,12 +1185,40 @@ private fun GameCard(
             .clip(RoundedCornerShape(20.dp))
             .background(FlareCard)
             .border(BorderStroke(1.dp, FlareLine), RoundedCornerShape(20.dp))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInWindow()
+                cardCenter = Offset(
+                    pos.x + coords.size.width / 2f,
+                    pos.y + coords.size.height / 2f
+                )
+            }
+            .clickable(interactionSource = interaction, indication = null) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch {
+                    halo.snapTo(0f)
+                    halo.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+                }
+                scope.launch {
+                    delay(90)
+                    onClick(cardCenter)
+                }
+            }
             .padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
-            AppIcon(pm, pkg, 62.dp)
+            Box(contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(84.dp)) {
+                    if (halo.value < 1f) {
+                        drawCircle(
+                            color = modeColor.copy(alpha = 0.42f * (1f - halo.value)),
+                            radius = size.minDimension / 2f * (0.52f + 0.72f * halo.value),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                    }
+                }
+                AppIcon(pm, pkg, 62.dp)
+            }
             Box(
                 Modifier
                     .size(22.dp)
@@ -1200,19 +1251,31 @@ private fun GameRow(
     ratioLabel: String,
     mode: String,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: (Offset) -> Unit
 ) {
     val context = LocalContext.current
     val label = remember(pkg) { labelOf(context, pkg) }
     val pm = context.packageManager
     val interaction = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
+    var rowCenter by remember { mutableStateOf(Offset.Zero) }
     Row(
         modifier = modifier
             .pressScale(interaction)
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(FlareCard)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInWindow()
+                rowCenter = Offset(
+                    pos.x + coords.size.width / 2f,
+                    pos.y + coords.size.height / 2f
+                )
+            }
+            .clickable(interactionSource = interaction, indication = null) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick(rowCenter)
+            }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1309,7 +1372,7 @@ private fun SettingsPage(
             Column(Modifier.padding(16.dp)) {
                 Text("关于", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                Text("Flare 性能调度器 1.6.1", color = FlareDim, fontSize = 12.sp)
+                Text("Flare 性能调度器 1.6.2", color = FlareDim, fontSize = 12.sp)
                 Text("模块：lolm_169_auto · Uperf Game Turbo", color = FlareDim, fontSize = 11.sp)
             }
         }
@@ -1378,6 +1441,7 @@ private fun LaunchConsole(
     cleanWechat: Boolean,
     record: Boolean,
     defaultMode: String,
+    origin: Offset?,
     onLaunch: (String, String, Boolean, Boolean) -> Unit,
     onDismiss: (String, String, Boolean, Boolean) -> Unit,
     onRemove: () -> Unit
@@ -1389,9 +1453,37 @@ private fun LaunchConsole(
     var selectedMode by rememberSaveable(pkg) { mutableStateOf(mode) }
     var clean by rememberSaveable(pkg) { mutableStateOf(cleanWechat) }
     var recordEnabled by rememberSaveable(pkg) { mutableStateOf(record) }
-    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    val enter = remember { Animatable(0f) }
+    val enterTop = remember { Animatable(0f) }
+    val enterHero = remember { Animatable(0f) }
+    val enterSettings = remember { Animatable(0f) }
+    val enterButton = remember { Animatable(0f) }
+    var consoleSize by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(Unit) {
-        enter.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+        launch { enterTop.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
+        launch {
+            enterButton.animateTo(
+                1f,
+                spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+        launch {
+            delay(60)
+            enterHero.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+        }
+        launch {
+            delay(120)
+            enterSettings.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+        }
+        launch { enter.animateTo(1f, tween(300, easing = FastOutSlowInEasing)) }
+    }
+    val pivot = if (consoleSize.width > 0 && consoleSize.height > 0 && origin != null) {
+        TransformOrigin(
+            (origin.x / consoleSize.width).coerceIn(0f, 1f),
+            (origin.y / consoleSize.height).coerceIn(0f, 1f)
+        )
+    } else {
+        TransformOrigin.Center
     }
 
     BackHandler { onDismiss(ratio, selectedMode, clean, recordEnabled) }
@@ -1400,22 +1492,35 @@ private fun LaunchConsole(
         onDismissRequest = { onDismiss(ratio, selectedMode, clean, recordEnabled) },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Column(
+        Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    alpha = enter.value
-                    val s = 0.975f + 0.025f * enter.value
-                    scaleX = s
-                    scaleY = s
-                }
-            .background(Brush.verticalGradient(listOf(FlareConsoleTop, FlareBg, FlareBg)))
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .background(Color.Black.copy(alpha = 0.55f * enter.value))
         ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { consoleSize = it.size }
+                    .graphicsLayer {
+                        alpha = enter.value
+                        val s = 0.82f + 0.18f * enter.value
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = pivot
+                    }
+                    .background(Brush.verticalGradient(listOf(FlareConsoleTop, FlareBg, FlareBg)))
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
             // 顶部操作栏：启动按钮固定在右上角，任何滚动都不会把它推走
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 14.dp)
+                    .graphicsLayer {
+                        alpha = enterTop.value
+                        translationY = (1f - enterTop.value) * -10.dp.toPx()
+                    },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -1430,7 +1535,14 @@ private fun LaunchConsole(
                 }
                 Button(
                     onClick = { onLaunch(ratio, selectedMode, clean, recordEnabled) },
-                    modifier = Modifier.height(44.dp),
+                    modifier = Modifier
+                        .height(44.dp)
+                        .graphicsLayer {
+                            val s = 0.88f + 0.12f * enterButton.value
+                            scaleX = s
+                            scaleY = s
+                            alpha = enterButton.value
+                        },
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = FlareAccent, contentColor = FlareOnAccent)
                 ) {
@@ -1464,7 +1576,12 @@ private fun LaunchConsole(
                             record = recordEnabled,
                             fillHeight = false,
                             onRemove = onRemove,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    alpha = enterHero.value
+                                    translationY = (1f - enterHero.value) * 18.dp.toPx()
+                                }
                         )
                         ConsoleSettings(
                             ratio = ratio,
@@ -1477,7 +1594,12 @@ private fun LaunchConsole(
                             onMode = { selectedMode = it },
                             onClean = { clean = it },
                             onRecord = { recordEnabled = it },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    alpha = enterSettings.value
+                                    translationY = (1f - enterSettings.value) * 22.dp.toPx()
+                                }
                         )
                     }
                 } else {
@@ -1495,7 +1617,13 @@ private fun LaunchConsole(
                             record = recordEnabled,
                             fillHeight = true,
                             onRemove = onRemove,
-                            modifier = Modifier.weight(0.36f).fillMaxHeight()
+                            modifier = Modifier
+                                .weight(0.36f)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    alpha = enterHero.value
+                                    translationY = (1f - enterHero.value) * 18.dp.toPx()
+                                }
                         )
                         ConsoleSettings(
                             ratio = ratio,
@@ -1508,10 +1636,17 @@ private fun LaunchConsole(
                             onMode = { selectedMode = it },
                             onClean = { clean = it },
                             onRecord = { recordEnabled = it },
-                            modifier = Modifier.weight(0.64f).fillMaxHeight()
+                            modifier = Modifier
+                                .weight(0.64f)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    alpha = enterSettings.value
+                                    translationY = (1f - enterSettings.value) * 22.dp.toPx()
+                                }
                         )
                     }
                 }
+            }
             }
         }
     }

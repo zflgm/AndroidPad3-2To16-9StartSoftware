@@ -11,8 +11,8 @@ android {
         applicationId = "com.zflgm.lolm169"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "1.6.1"
+        versionCode = 10
+        versionName = "1.6.2"
     }
 
     buildTypes {
