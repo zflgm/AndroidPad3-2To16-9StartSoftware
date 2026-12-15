@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -58,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,9 +117,10 @@ internal fun FlareApp(
     onCleanWechat: () -> Unit,
     onRestore: () -> Unit
 ) {
-    var section by remember { mutableStateOf(FlareSection.Scheduler) }
-    var reportsOpen by remember { mutableStateOf(false) }
-    var consolePkg by remember { mutableStateOf<String?>(null) }
+    var sectionName by rememberSaveable { mutableStateOf(FlareSection.Scheduler.name) }
+    val section = FlareSection.valueOf(sectionName)
+    var reportsOpen by rememberSaveable { mutableStateOf(false) }
+    var consolePkg by rememberSaveable { mutableStateOf<String?>(null) }
 
     if (reportsOpen) {
         ReportsScreen(onBack = { reportsOpen = false })
@@ -127,7 +130,7 @@ internal fun FlareApp(
     Row(Modifier.fillMaxSize().background(FlareBg)) {
         FlareNavRail(
             section = section,
-            onSelect = { section = it },
+            onSelect = { sectionName = it.name },
             onReports = { reportsOpen = true }
         )
         Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -818,9 +821,9 @@ private fun LaunchConsole(
     val context = LocalContext.current
     val label = remember(pkg) { labelOf(context, pkg) }
     val pm = context.packageManager
-    var ratio by remember(pkg) { mutableStateOf(ratioLabel) }
-    var selectedMode by remember(pkg) { mutableStateOf(mode) }
-    var clean by remember(pkg) { mutableStateOf(cleanWechat) }
+    var ratio by rememberSaveable(pkg) { mutableStateOf(ratioLabel) }
+    var selectedMode by rememberSaveable(pkg) { mutableStateOf(mode) }
+    var clean by rememberSaveable(pkg) { mutableStateOf(cleanWechat) }
 
     BackHandler { onDismiss(ratio, selectedMode, clean) }
 
@@ -831,114 +834,242 @@ private fun LaunchConsole(
         Column(
             Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF0B1220), FlareBg, FlareBg)
-                    )
-                )
+                .background(Brush.verticalGradient(listOf(Color(0xFF0B1220), FlareBg, FlareBg)))
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
+            // 顶部操作栏：启动按钮固定在右上角，任何滚动都不会把它推走
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 30.dp, vertical = 16.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("启动控制台", color = FlareText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("启动控制台", color = FlareText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        label,
+                        color = FlareDim,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Button(
+                    onClick = { onLaunch(ratio, selectedMode, clean) },
+                    modifier = Modifier.height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = FlareAccent, contentColor = Color(0xFF04101F))
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("启动游戏", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(6.dp))
                 IconButton(onClick = { onDismiss(ratio, selectedMode, clean) }) {
                     Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = FlareDim)
                 }
             }
 
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 30.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Spacer(Modifier.height(6.dp))
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val stacked = maxWidth < 840.dp
+                if (stacked) {
+                    Column(
                         Modifier
-                            .size(136.dp)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(FlareViolet.copy(alpha = 0.28f), Color.Transparent)
-                                ),
-                                RoundedCornerShape(50)
-                            )
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        ConsoleHero(
+                            label = label,
+                            pkg = pkg,
+                            pm = pm,
+                            ratioLabel = ratio,
+                            selectedMode = selectedMode,
+                            defaultMode = defaultMode,
+                            fillHeight = false,
+                            onRemove = onRemove,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        ConsoleSettings(
+                            ratio = ratio,
+                            selectedMode = selectedMode,
+                            clean = clean,
+                            monitorEnabled = monitorEnabled,
+                            defaultMode = defaultMode,
+                            scrollable = false,
+                            onRatio = { ratio = it },
+                            onMode = { selectedMode = it },
+                            onClean = { clean = it },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        ConsoleHero(
+                            label = label,
+                            pkg = pkg,
+                            pm = pm,
+                            ratioLabel = ratio,
+                            selectedMode = selectedMode,
+                            defaultMode = defaultMode,
+                            fillHeight = true,
+                            onRemove = onRemove,
+                            modifier = Modifier.weight(0.36f).fillMaxHeight()
+                        )
+                        ConsoleSettings(
+                            ratio = ratio,
+                            selectedMode = selectedMode,
+                            clean = clean,
+                            monitorEnabled = monitorEnabled,
+                            defaultMode = defaultMode,
+                            scrollable = true,
+                            onRatio = { ratio = it },
+                            onMode = { selectedMode = it },
+                            onClean = { clean = it },
+                            modifier = Modifier.weight(0.64f).fillMaxHeight()
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConsoleHero(
+    label: String,
+    pkg: String,
+    pm: android.content.pm.PackageManager,
+    ratioLabel: String,
+    selectedMode: String,
+    defaultMode: String,
+    fillHeight: Boolean,
+    onRemove: () -> Unit,
+    modifier: Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(FlareCard)
+            .border(BorderStroke(1.dp, FlareLine), RoundedCornerShape(24.dp))
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(132.dp)
+                    .background(
+                        Brush.radialGradient(listOf(FlareViolet.copy(alpha = 0.28f), Color.Transparent)),
+                        RoundedCornerShape(50)
                     )
-                    AppIcon(pm, pkg, 88.dp)
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(label, color = FlareText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(pkg, color = FlareDim, fontSize = 11.sp)
-                Spacer(Modifier.height(20.dp))
+            )
+            AppIcon(pm, pkg, 88.dp)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            label,
+            color = FlareText,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(pkg, color = FlareDim, fontSize = 11.sp)
+        Spacer(Modifier.height(18.dp))
+        ConsoleSummaryRow("显示比例", ratioLabel)
+        ConsoleSummaryRow("性能模式", if (selectedMode == GLOBAL_MODE) "跟随全局" else UperfStore.labelOf(selectedMode))
+        ConsoleSummaryRow("退出恢复", UperfStore.labelOf(defaultMode))
+        if (fillHeight) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            Spacer(Modifier.height(16.dp))
+        }
+        TextButton(onClick = onRemove) {
+            Text("从列表移除", color = FlareRed, fontSize = 12.sp)
+        }
+    }
+}
 
-                SectionTitle("显示比例")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RATIO_OPTIONS.forEach { opt ->
-                        SelectChip(opt.label, ratio == opt.label) { ratio = opt.label }
-                    }
-                }
-                Spacer(Modifier.height(18.dp))
+@Composable
+private fun ConsoleSummaryRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = FlareDim, fontSize = 12.sp)
+        Spacer(Modifier.weight(1f))
+        Text(value, color = FlareText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(FlareLine))
+}
 
-                SectionTitle("性能模式")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SelectChip("跟随全局", selectedMode == GLOBAL_MODE) { selectedMode = GLOBAL_MODE }
-                    UperfStore.modes.forEach { m ->
-                        SelectChip(m.label, selectedMode == m.value) { selectedMode = m.value }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
+@Composable
+private fun ConsoleSettings(
+    ratio: String,
+    selectedMode: String,
+    clean: Boolean,
+    monitorEnabled: Boolean,
+    defaultMode: String,
+    scrollable: Boolean,
+    onRatio: (String) -> Unit,
+    onMode: (String) -> Unit,
+    onClean: (Boolean) -> Unit,
+    modifier: Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(FlareCard)
+            .border(BorderStroke(1.dp, FlareLine), RoundedCornerShape(24.dp))
+            .padding(20.dp)
+            .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+    ) {
+        SectionTitle("显示比例")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            RATIO_OPTIONS.forEach { opt ->
+                SelectChip(opt.label, ratio == opt.label) { onRatio(opt.label) }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+
+        SectionTitle("性能模式")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SelectChip("跟随全局", selectedMode == GLOBAL_MODE) { onMode(GLOBAL_MODE) }
+            UperfStore.modes.forEach { m ->
+                SelectChip(m.label, selectedMode == m.value) { onMode(m.value) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (selectedMode == GLOBAL_MODE) "使用当前全局模式，不额外切换"
+            else "启动时切到${UperfStore.labelOf(selectedMode)}，退出自动恢复到${UperfStore.labelOf(defaultMode)}",
+            color = FlareDim,
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(20.dp))
+
+        SectionTitle("启动选项")
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("性能记录", color = FlareText, fontSize = 13.sp)
                 Text(
-                    if (selectedMode == GLOBAL_MODE) "使用当前全局模式，不额外切换"
-                    else "启动时切到${UperfStore.labelOf(selectedMode)}，退出自动恢复到${UperfStore.labelOf(defaultMode)}",
+                    if (monitorEnabled) "已开启（全局）" else "未开启（在设置中开启）",
                     color = FlareDim,
                     fontSize = 11.sp
                 )
-                Spacer(Modifier.height(18.dp))
-
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FlareCard).padding(horizontal = 16.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("性能记录", color = FlareText, fontSize = 13.sp)
-                            Text(if (monitorEnabled) "已开启（全局）" else "未开启（在设置中开启）", color = FlareDim, fontSize = 11.sp)
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("启动前清理微信", color = FlareText, fontSize = 13.sp)
-                            Text("避免改分辨率后微信掉平板模式", color = FlareDim, fontSize = 11.sp)
-                        }
-                        Switch(checked = clean, onCheckedChange = { clean = it }, colors = SwitchDefaults.colors(checkedTrackColor = FlareGreen))
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
             }
-
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(FlareBg)
-                    .padding(horizontal = 30.dp, vertical = 12.dp)
-            ) {
-                Button(
-                    onClick = { onLaunch(ratio, selectedMode, clean) },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = FlareAccent, contentColor = Color(0xFF04101F))
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("启动游戏", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                }
-                TextButton(onClick = onRemove, modifier = Modifier.fillMaxWidth()) {
-                    Text("从列表移除", color = FlareRed, fontSize = 12.sp)
-                }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(FlareLine))
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("启动前清理微信", color = FlareText, fontSize = 13.sp)
+                Text("避免改分辨率后微信掉平板模式", color = FlareDim, fontSize = 11.sp)
             }
+            Switch(checked = clean, onCheckedChange = onClean, colors = SwitchDefaults.colors(checkedTrackColor = FlareGreen))
         }
     }
 }
