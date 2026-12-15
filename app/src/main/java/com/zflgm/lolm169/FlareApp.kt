@@ -128,7 +128,7 @@ internal fun FlareApp(
         return
     }
 
-    Row(Modifier.fillMaxSize().background(FlareBg)) {
+    Row(Modifier.fillMaxSize().background(FlareBg).statusBarsPadding().navigationBarsPadding()) {
         FlareNavRail(
             section = section,
             onSelect = { sectionName = it.name },
