@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -117,6 +118,7 @@ class MainActivity : ComponentActivity() {
     private var cleanMm by mutableStateOf<Map<String, Boolean>>(emptyMap())
     private var monitorEnabled by mutableStateOf(false)
     private var showReports by mutableStateOf(false)
+    private var showScheduler by mutableStateOf(false)
     private var ratioPkg by mutableStateOf<String?>(null)
     private var ratioIsNew by mutableStateOf(false)
 
@@ -167,7 +169,9 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF070A12)) {
-                    if (showReports) {
+                    if (showScheduler) {
+                        SchedulerScreen(onBack = { showScheduler = false })
+                    } else if (showReports) {
                         ReportsScreen(onBack = { showReports = false })
                     } else {
                         LauncherScreen(
@@ -198,6 +202,7 @@ class MainActivity : ComponentActivity() {
                                 ratioPkg = pkg
                             },
                             onOpenReports = { showReports = true },
+                            onOpenScheduler = { showScheduler = true },
                             onCleanWechat = ::cleanWechat,
                             onLaunch = ::launchPackage,
                             onRestore = ::restoreDisplay
@@ -341,6 +346,7 @@ private fun LauncherScreen(
     onAdd: () -> Unit,
     onLongPress: (String) -> Unit,
     onOpenReports: () -> Unit,
+    onOpenScheduler: () -> Unit,
     onCleanWechat: () -> Unit,
     onLaunch: (String) -> Unit,
     onRestore: () -> Unit
@@ -379,6 +385,13 @@ private fun LauncherScreen(
                         labelTint = Color(0xFF07C160)
                     )
                     TopAction(Icons.Rounded.Insights, "战报", onOpenReports)
+                    TopAction(
+                        Icons.Rounded.Tune,
+                        "调度",
+                        onOpenScheduler,
+                        iconTint = Color(0xFF9B7BFF),
+                        labelTint = Color(0xFF9B7BFF)
+                    )
                     TopAction(
                         Icons.Rounded.Speed,
                         if (monitorEnabled) "记录开" else "记录关",
