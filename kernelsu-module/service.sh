@@ -26,3 +26,5 @@ fi
 rm -f /data/local/tmp/lolm_169_launcher.pid
 rm -f /data/local/tmp/lolm_169_launcher.state
 rm -f /data/local/tmp/lolm_169_session.current
+rm -f /data/local/tmp/lolm_169_game_mode
+rm -f /data/local/tmp/lolm_169_pending_restore

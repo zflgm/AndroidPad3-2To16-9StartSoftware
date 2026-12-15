@@ -9,6 +9,10 @@ SLEEP=/system/bin/sleep
 DATE=/system/bin/date
 CAT=/system/bin/cat
 LOG=/data/local/tmp/lolm_169_launcher.log
+MODE_GAME=/data/local/tmp/lolm_169_game_mode
+DEFAULT_MODE=/data/local/tmp/lolm_169_default_mode
+PENDING=/data/local/tmp/lolm_169_pending_restore
+TR=/system/bin/tr
 STATE=/data/local/tmp/lolm_169_launcher.state
 PIDFILE=/data/local/tmp/lolm_169_launcher.pid
 GOVSTATE=/data/local/tmp/lolm_169_gov.state
@@ -42,6 +46,32 @@ start_uperf_if_needed() {
   fi
 }
 
+restore_mode() {
+  [ -f "$MODE_GAME" ] || return 0
+  game_mode=$($CAT "$MODE_GAME" | $TR -d ' \r\n')
+  default_mode=performance
+  if [ -f "$DEFAULT_MODE" ]; then
+    default_mode=$($CAT "$DEFAULT_MODE" | $TR -d ' \r\n')
+  fi
+  case "$default_mode" in
+    powersave|balance|performance|fast|crazy) ;;
+    *) default_mode=performance ;;
+  esac
+  case "$default_mode" in
+    crazy) mode_action=pedestal ;;
+    *) mode_action=$default_mode ;;
+  esac
+  if [ -f /data/powercfg.sh ]; then
+    $SH /data/powercfg.sh "$mode_action"
+  fi
+  {
+    echo "game_mode=$game_mode"
+    echo "restored_to=$default_mode"
+  } > "$PENDING"
+  rm -f "$MODE_GAME"
+  echo "$($DATE) waiter: mode $game_mode -> $default_mode" >> "$LOG"
+}
+
 restore_display() {
   $WM size reset
   if [ -f "$STATE" ]; then
@@ -70,6 +100,7 @@ done
 if [ "$seen" = "0" ]; then
   restore_display
   stop_sampler
+  restore_mode
   restore_governors
   start_uperf_if_needed
   rm -f "$PIDFILE"
@@ -87,6 +118,7 @@ done
 
 restore_display
 stop_sampler
+restore_mode
 restore_governors
 start_uperf_if_needed
 rm -f "$PIDFILE"

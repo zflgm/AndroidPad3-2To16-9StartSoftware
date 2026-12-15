@@ -20,6 +20,11 @@ data class SchedulerSnapshot(
     val perappManaged: Boolean = false
 )
 
+data class PendingRestore(
+    val gameMode: String,
+    val restoredTo: String
+)
+
 /**
  * Uperf Game Turbo 的对外接口：
  * - 切换模式：sh /data/powercfg.sh <mode>
@@ -39,6 +44,8 @@ object UperfStore {
     private const val PERAPP_BACKUP = "$PERAPP_FILE.flare-backup"
     private const val ENTRY_SCRIPT = "/data/powercfg.sh"
     private const val MODULE_PROP = "/data/adb/modules/uperf/module.prop"
+    private const val DEFAULT_MODE_FILE = "/data/local/tmp/lolm_169_default_mode"
+    private const val PENDING_FILE = "/data/local/tmp/lolm_169_pending_restore"
     private const val MANAGED_HEADER = "# Managed by Flare"
 
     val modes = listOf(
@@ -105,6 +112,30 @@ object UperfStore {
         if (mode.isNotBlank()) runRoot("sh $ENTRY_SCRIPT $mode")
         Thread.sleep(250)
         return !load().perappManaged
+    }
+
+    fun saveDefaultMode(mode: String) {
+        if (modes.none { it.value == mode }) return
+        runRoot("echo $mode > $DEFAULT_MODE_FILE")
+    }
+
+    fun pendingRestore(): PendingRestore? {
+        val raw = readRoot("cat $PENDING_FILE 2>/dev/null") ?: return null
+        if (raw.isBlank()) return null
+        val map = raw.lineSequence()
+            .mapNotNull { line ->
+                val i = line.indexOf('=')
+                if (i <= 0) null else line.substring(0, i) to line.substring(i + 1).trim()
+            }
+            .toMap()
+        val gameMode = map["game_mode"].orEmpty()
+        val restoredTo = map["restored_to"].orEmpty()
+        if (gameMode.isBlank() || restoredTo.isBlank()) return null
+        return PendingRestore(gameMode, restoredTo)
+    }
+
+    fun clearPendingRestore() {
+        runRoot("rm -f $PENDING_FILE")
     }
 
     private fun writeManagedPerapp(mode: String): Boolean {

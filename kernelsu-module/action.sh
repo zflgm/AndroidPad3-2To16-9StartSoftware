@@ -1,10 +1,10 @@
 #!/system/bin/sh
-# action.sh <包名> <宽x高|3:2> [monitor 0/1] [lock 0/1]
-# monitor=1 时启动会话采样；lock=1 时暂停 Uperf 并锁 performance
+# action.sh <包名> <宽x高|3:2> [monitor 0/1] [游戏模式|global]
+# monitor=1 时启动会话采样；游戏模式会临时切换 Uperf 全局模式，退出时由 waiter.sh 恢复
 PKG="${1:-com.tencent.lolm}"
 SIZE_ARG="$2"
 MONITOR="${3:-0}"
-LOCK="${4:-0}"
+GAMEMODE="${4:--}"
 case "$PKG" in
   *[!A-Za-z0-9_.]*)
     echo "Invalid package name: $PKG"
@@ -92,18 +92,20 @@ else
   $SETTINGS put system user_rotation 1
 fi
 
-# 锁最高频：记录原 governor，暂停 Uperf，切 performance
-if [ "$LOCK" = "1" ]; then
-  : > "$GOVSTATE"
-  for p in policy0 policy3 policy7; do
-    d=/sys/devices/system/cpu/cpufreq/$p
-    g=$($CAT "$d/scaling_governor" 2>/dev/null)
-    [ -n "$g" ] && echo "$p $g" >> "$GOVSTATE"
-    echo performance > "$d/scaling_governor" 2>/dev/null
-  done
-  if pidof uperf >/dev/null 2>&1; then
-    echo 1 > "$UPERFSTATE"
-    killall uperf 2>/dev/null
+# 临时切换到游戏模式：只调用 Uperf 原生入口，不改它的脚本
+# 退出时 waiter.sh 会恢复到默认模式，并写提示标记供 Flare 显示“撤销”
+MODE_GAME=/data/local/tmp/lolm_169_game_mode
+PENDING=/data/local/tmp/lolm_169_pending_restore
+rm -f "$PENDING"
+if [ "$GAMEMODE" != "-" ] && [ "$GAMEMODE" != "global" ] && [ -f /data/powercfg.sh ]; then
+  case "$GAMEMODE" in
+    powersave|balance|performance|fast) MODE_ACTION="$GAMEMODE" ;;
+    crazy) MODE_ACTION="pedestal" ;;
+    *) MODE_ACTION="" ;;
+  esac
+  if [ -n "$MODE_ACTION" ]; then
+    echo "$GAMEMODE" > "$MODE_GAME"
+    $SH /data/powercfg.sh "$MODE_ACTION"
   fi
 fi
 
@@ -116,7 +118,7 @@ if [ "$MONITOR" = "1" ]; then
     echo "pkg=$PKG"
     echo "size=$SIZE"
     echo "monitor=$MONITOR"
-    echo "lock=$LOCK"
+    echo "mode=$GAMEMODE"
     echo "start=$($DATE +%s)"
   } > "$SDIR/meta.txt"
   echo "$SDIR" > "$SESSION_CUR"
@@ -132,5 +134,5 @@ else
 fi
 echo $! > "$PIDFILE"
 
-echo "$($DATE) action: $PKG size=$SIZE monitor=$MONITOR lock=$LOCK" >> "$LOG"
-echo "已启动 $PKG（尺寸 $SIZE，监控 $MONITOR，锁频 $LOCK）"
+echo "$($DATE) action: $PKG size=$SIZE monitor=$MONITOR mode=$GAMEMODE" >> "$LOG"
+echo "已启动 $PKG（尺寸 $SIZE，监控 $MONITOR，模式 $GAMEMODE）"
