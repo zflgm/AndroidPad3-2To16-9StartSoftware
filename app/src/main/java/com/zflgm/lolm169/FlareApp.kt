@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -103,20 +104,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -126,6 +133,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 internal data class FlarePalette(
     val isDark: Boolean,
@@ -391,7 +399,7 @@ internal fun FlareApp(
     val section = FlareSection.valueOf(sectionName)
     var reportsOpen by rememberSaveable { mutableStateOf(false) }
     var consolePkg by rememberSaveable { mutableStateOf<String?>(null) }
-    var consoleOrigin by remember { mutableStateOf<Offset?>(null) }
+    var consoleRect by remember { mutableStateOf<Rect?>(null) }
     val isDark = LocalFlarePalette.current.isDark
 
     if (reportsOpen) {
@@ -450,8 +458,8 @@ internal fun FlareApp(
                             pendingRestore = pendingRestore,
                             onToggleStyle = onToggleStyle,
                             onAdd = onAdd,
-                            onOpenConsole = { pkg, origin ->
-                                consoleOrigin = origin
+                            onOpenConsole = { pkg, rect ->
+                                consoleRect = rect
                                 consolePkg = pkg
                             },
                             onUndoRestore = onUndoRestore,
@@ -482,7 +490,7 @@ internal fun FlareApp(
             cleanWechat = cleanMm[pkg] ?: true,
             record = records[pkg] ?: defaultRecord,
             defaultMode = defaultMode,
-            origin = consoleOrigin,
+            originRect = consoleRect,
             onLaunch = { ratio, mode, clean, record ->
                 consolePkg = null
                 onLaunch(pkg, ratio, mode, clean, record)
@@ -551,7 +559,7 @@ private fun FlareNavRail(
         }
         Spacer(Modifier.weight(1f))
         Text("Uperf Game Turbo", color = FlareDim, fontSize = 10.sp)
-        Text("Flare 1.6.3", color = FlareFaint, fontSize = 10.sp)
+        Text("Flare 1.6.4", color = FlareFaint, fontSize = 10.sp)
     }
 }
 
@@ -1077,7 +1085,7 @@ private fun GamesPage(
     pendingRestore: PendingRestore?,
     onToggleStyle: () -> Unit,
     onAdd: () -> Unit,
-    onOpenConsole: (String, Offset) -> Unit,
+    onOpenConsole: (String, Rect) -> Unit,
     onUndoRestore: (PendingRestore) -> Unit,
     onDismissRestore: () -> Unit
 ) {
@@ -1167,7 +1175,7 @@ private fun GameCard(
     ratioLabel: String,
     mode: String,
     modifier: Modifier = Modifier,
-    onClick: (Offset) -> Unit
+    onClick: (Rect) -> Unit
 ) {
     val context = LocalContext.current
     val label = remember(pkg) { labelOf(context, pkg) }
@@ -1177,7 +1185,7 @@ private fun GameCard(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val modeColor = if (mode == GLOBAL_MODE) FlareAccent else modeVisual(mode).accent
-    var cardCenter by remember { mutableStateOf(Offset.Zero) }
+    var cardRect by remember { mutableStateOf(Rect.Zero) }
     Box(
         modifier = modifier
             .pressScale(interaction)
@@ -1186,22 +1194,15 @@ private fun GameCard(
             .background(FlareCard)
             .border(BorderStroke(1.dp, FlareLine), RoundedCornerShape(20.dp))
             .onGloballyPositioned { coords ->
-                val pos = coords.positionInWindow()
-                cardCenter = Offset(
-                    pos.x + coords.size.width / 2f,
-                    pos.y + coords.size.height / 2f
-                )
+                cardRect = coords.boundsInWindow()
             }
             .clickable(interactionSource = interaction, indication = null) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 scope.launch {
                     ripple.snapTo(0f)
-                    ripple.animateTo(1f, tween(460, easing = FastOutSlowInEasing))
+                    ripple.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
                 }
-                scope.launch {
-                    delay(160)
-                    onClick(cardCenter)
-                }
+                onClick(cardRect)
             }
     ) {
         Column(
@@ -1269,14 +1270,14 @@ private fun GameRow(
     ratioLabel: String,
     mode: String,
     modifier: Modifier = Modifier,
-    onClick: (Offset) -> Unit
+    onClick: (Rect) -> Unit
 ) {
     val context = LocalContext.current
     val label = remember(pkg) { labelOf(context, pkg) }
     val pm = context.packageManager
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
-    var rowCenter by remember { mutableStateOf(Offset.Zero) }
+    var rowRect by remember { mutableStateOf(Rect.Zero) }
     Row(
         modifier = modifier
             .pressScale(interaction)
@@ -1284,15 +1285,11 @@ private fun GameRow(
             .clip(RoundedCornerShape(16.dp))
             .background(FlareCard)
             .onGloballyPositioned { coords ->
-                val pos = coords.positionInWindow()
-                rowCenter = Offset(
-                    pos.x + coords.size.width / 2f,
-                    pos.y + coords.size.height / 2f
-                )
+                rowRect = coords.boundsInWindow()
             }
             .clickable(interactionSource = interaction, indication = null) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick(rowCenter)
+                onClick(rowRect)
             }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1390,7 +1387,7 @@ private fun SettingsPage(
             Column(Modifier.padding(16.dp)) {
                 Text("关于", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                Text("Flare 性能调度器 1.6.3", color = FlareDim, fontSize = 12.sp)
+                Text("Flare 性能调度器 1.6.4", color = FlareDim, fontSize = 12.sp)
                 Text("模块：lolm_169_auto · Uperf Game Turbo", color = FlareDim, fontSize = 11.sp)
             }
         }
@@ -1459,7 +1456,7 @@ private fun LaunchConsole(
     cleanWechat: Boolean,
     record: Boolean,
     defaultMode: String,
-    origin: Offset?,
+    originRect: Rect?,
     onLaunch: (String, String, Boolean, Boolean) -> Unit,
     onDismiss: (String, String, Boolean, Boolean) -> Unit,
     onRemove: () -> Unit
@@ -1476,34 +1473,37 @@ private fun LaunchConsole(
     val enterHero = remember { Animatable(0f) }
     val enterSettings = remember { Animatable(0f) }
     val enterButton = remember { Animatable(0f) }
-    var consoleSize by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(Unit) {
-        launch { enterTop.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
+        launch { enter.animateTo(1f, tween(380, easing = FastOutSlowInEasing)) }
         launch {
+            delay(60)
+            enterTop.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+        }
+        launch {
+            delay(100)
+            enterHero.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+        }
+        launch {
+            delay(140)
+            enterSettings.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+        }
+        launch {
+            delay(180)
             enterButton.animateTo(
                 1f,
                 spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
             )
         }
-        launch {
-            delay(60)
-            enterHero.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
-        }
-        launch {
-            delay(120)
-            enterSettings.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
-        }
-        launch { enter.animateTo(1f, tween(300, easing = FastOutSlowInEasing)) }
     }
     val consoleAccent = if (mode == GLOBAL_MODE) FlareAccent else modeVisual(mode).accent
-    val pivot = if (consoleSize.width > 0 && consoleSize.height > 0 && origin != null) {
-        TransformOrigin(
-            (origin.x / consoleSize.width).coerceIn(0f, 1f),
-            (origin.y / consoleSize.height).coerceIn(0f, 1f)
+    val consoleBg = Brush.verticalGradient(
+        listOf(
+            lerpColor(consoleAccent, FlareBg, 0.90f),
+            FlareBg,
+            FlareBg
         )
-    } else {
-        TransformOrigin.Center
-    }
+    )
+    val p = enter.value
 
     BackHandler { onDismiss(ratio, selectedMode, clean, recordEnabled) }
 
@@ -1511,24 +1511,29 @@ private fun LaunchConsole(
         onDismissRequest = { onDismiss(ratio, selectedMode, clean, recordEnabled) },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.50f * enter.value))
-                .background(consoleAccent.copy(alpha = 0.16f * enter.value))
-        ) {
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.50f * p))
+                    .background(consoleAccent.copy(alpha = 0.14f * p))
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = (p / 0.12f).coerceIn(0f, 1f) }
+                    .background(consoleBg)
+            )
             Column(
                 Modifier
                     .fillMaxSize()
-                    .onGloballyPositioned { consoleSize = it.size }
                     .graphicsLayer {
-                        alpha = enter.value
-                        val s = 0.72f + 0.28f * enter.value
+                        alpha = (p / 0.18f).coerceIn(0f, 1f)
+                        val s = 0.96f + 0.04f * enter.value
                         scaleX = s
                         scaleY = s
-                        transformOrigin = pivot
+                        translationY = (1f - enter.value) * 24.dp.toPx()
                     }
-                    .background(Brush.verticalGradient(listOf(FlareConsoleTop, FlareBg, FlareBg)))
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
