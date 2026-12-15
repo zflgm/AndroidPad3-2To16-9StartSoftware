@@ -209,7 +209,8 @@ object ReportsStore {
         val steadyRows = tempRows.filter { it.elapsed >= steadyFrom }
         val steadyTemp = if (steadyRows.isEmpty()) avgTemp
         else steadyRows.map { it.tempMax }.average().toFloat()
-        val maxFps = (validFps.maxOfOrNull { it.fps } ?: 0f).roundToInt()
+        // 峰值取整局（含被剔除的头部），开局未发热时最容易摸到游戏帧率上限，用于推断目标帧档位
+        val maxFps = (rows.maxOfOrNull { it.fps } ?: 0f).roundToInt()
         val duration = if (end > start) (end - start).toInt() else rows.size * 2
 
         val summary = SessionSummary(
@@ -288,15 +289,20 @@ data class SessionScore(
         }
 }
 
+/**
+ * 目标帧率：把整局峰值吸附到游戏常见的几档上限（60/90/120/144），
+ * 这样游戏里开 90 帧就按 90 评，不会被 120 的标准拖着扣分。
+ */
+fun targetFpsOf(s: SessionSummary): Int = when {
+    s.maxFps <= 63 -> 60
+    s.maxFps <= 93 -> 90
+    s.maxFps <= 126 -> 120
+    else -> 144
+}
+
 /** 综合评分：流畅度 35%、稳定性 25%、卡顿 25%、温控 15% */
 fun scoreOf(s: SessionSummary): SessionScore {
-    val highRefresh = s.pkg == "com.tencent.lolm" || s.pkg == "com.tencent.tmgp.sgame"
-    val target = when {
-        highRefresh -> 120f
-        s.maxFps <= 62 -> 60f
-        s.maxFps <= 95 -> 90f
-        else -> 120f
-    }
+    val target = targetFpsOf(s).toFloat()
     val smooth = (s.avgFps / target * 100f).coerceIn(0f, 100f).roundToInt()
     val stable = if (s.avgFps <= 0) 0
     else (s.low1Pct.toFloat() / s.avgFps * 100f).coerceIn(0f, 100f).roundToInt()

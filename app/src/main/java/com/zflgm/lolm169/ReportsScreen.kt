@@ -393,7 +393,7 @@ private fun StatCell(value: String, label: String, color: Color, modifier: Modif
 }
 
 @Composable
-private fun ScoreCard(score: SessionScore) {
+private fun ScoreCard(score: SessionScore, baseline: Int) {
     val color = when {
         score.total >= 90 -> Green
         score.total >= 80 -> Accent
@@ -423,6 +423,8 @@ private fun ScoreCard(score: SessionScore) {
             ) {
                 Text(score.grade, color = color, fontSize = 10.sp)
             }
+            Spacer(Modifier.height(4.dp))
+            Text("基准 $baseline 帧", color = Muted, fontSize = 9.sp)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -505,7 +507,7 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
                 }
             }
         }
-        item { ScoreCard(scoreOf(s)) }
+        item { ScoreCard(scoreOf(s), targetFpsOf(s)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
