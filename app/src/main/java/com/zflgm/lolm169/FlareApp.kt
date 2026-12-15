@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -172,46 +173,23 @@ private fun modeVisual(value: String): ModeVisual = when (value) {
 @Composable
 private fun PulseDot(color: Color, active: Boolean, size: androidx.compose.ui.unit.Dp = 8.dp) {
     val transition = rememberInfiniteTransition(label = "pulse")
-    val wave by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (active) 2.6f else 1f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
         label = "wave"
     )
-    val waveAlpha by transition.animateFloat(
-        initialValue = 0.42f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
-        label = "waveAlpha"
-    )
     val breath by transition.animateFloat(
-        initialValue = 0.68f,
+        initialValue = 0.62f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "breath"
     )
-    Box(Modifier.size(size * 2.6f), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size * 2.7f), contentAlignment = Alignment.Center) {
         if (active) {
-            Box(
-                Modifier
-                    .size(size)
-                    .graphicsLayer {
-                        scaleX = wave
-                        scaleY = wave
-                        alpha = waveAlpha
-                    }
-                    .background(color, CircleShape)
-            )
-            Box(
-                Modifier
-                    .size(size)
-                    .graphicsLayer {
-                        scaleX = wave * 0.7f
-                        scaleY = wave * 0.7f
-                        alpha = waveAlpha * 0.65f
-                    }
-                    .background(color, CircleShape)
-            )
+            val second = (progress + 0.5f) % 1f
+            WaveDot(color, size, progress, 1f)
+            WaveDot(color, size, second, 0.65f)
         }
         Box(
             Modifier
@@ -220,6 +198,26 @@ private fun PulseDot(color: Color, active: Boolean, size: androidx.compose.ui.un
                 .background(color, CircleShape)
         )
     }
+}
+
+/** 单个扩散波纹：首尾 alpha 都是 0，循环时不会突跳。 */
+@Composable
+private fun WaveDot(color: Color, size: androidx.compose.ui.unit.Dp, progress: Float, strength: Float) {
+    val scale = 1f + progress * 1.5f
+    val alpha = when {
+        progress < 0.18f -> progress / 0.18f * 0.30f
+        else -> 0.30f * (1f - (progress - 0.18f) / 0.82f)
+    } * strength
+    Box(
+        Modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+            }
+            .background(color, CircleShape)
+    )
 }
 
 @Composable
@@ -413,7 +411,7 @@ private fun FlareNavRail(
         }
         Spacer(Modifier.weight(1f))
         Text("Uperf Game Turbo", color = FlareDim, fontSize = 10.sp)
-        Text("Flare 1.5", color = Color(0xFF55607A), fontSize = 10.sp)
+        Text("Flare 1.5.1", color = Color(0xFF55607A), fontSize = 10.sp)
     }
 }
 
@@ -537,14 +535,17 @@ private fun SchedulerPage(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val spacing = 12.dp
             if (maxWidth >= 900.dp) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(spacing)
+                ) {
                     modes.forEach { mode ->
                         FlareModeCard(
                             mode = mode,
                             snapshot = snapshot,
                             applying = applying,
                             restoring = restoring,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).fillMaxHeight()
                         ) { pendingMode = it }
                     }
                 }
@@ -832,7 +833,7 @@ private fun FlareModeCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.weight(1f))
         Text(
             mode.value,
             color = if (selected) visual.accent.copy(alpha = 0.75f) else Color(0xFF55607A),
@@ -1123,7 +1124,7 @@ private fun SettingsPage(
             Column(Modifier.padding(16.dp)) {
                 Text("关于", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                Text("Flare 性能调度器 1.5", color = FlareDim, fontSize = 12.sp)
+                Text("Flare 性能调度器 1.5.1", color = FlareDim, fontSize = 12.sp)
                 Text("模块：lolm_169_auto · Uperf Game Turbo", color = FlareDim, fontSize = 11.sp)
             }
         }
