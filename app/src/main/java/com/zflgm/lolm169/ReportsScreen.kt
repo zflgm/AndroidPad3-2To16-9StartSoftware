@@ -21,23 +21,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -81,7 +82,6 @@ private data class ChartLine(
     val dashed: Boolean = false
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportsScreen(onBack: () -> Unit) {
     var loadKey by remember { mutableIntStateOf(0) }
@@ -90,6 +90,10 @@ fun ReportsScreen(onBack: () -> Unit) {
     var detailId by remember { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<SessionDetail?>(null) }
     var detailFailed by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<SessionSummary?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     LaunchedEffect(loadKey) {
         loading = true
@@ -114,89 +118,126 @@ fun ReportsScreen(onBack: () -> Unit) {
 
     val currentId = detailId
     if (currentId == null) {
-        Scaffold(
-            containerColor = BgColor,
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text("性能战报", color = TextMain, fontSize = 18.sp)
-                            Text("每局结束后自动生成", color = TextDim, fontSize = 11.sp)
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = TextMain)
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = { loadKey++ }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = TextMain)
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = CardColor)
-                )
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("性能战报", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(2.dp))
+                    Text("每局结束后自动生成", color = TextDim, fontSize = 11.sp)
+                }
+                IconButton(onClick = { loadKey++ }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = TextMain)
+                }
             }
-        ) { padding ->
+            Spacer(Modifier.height(12.dp))
             val list = summaries
             when {
-                list == null && loading -> LoadingBox(Modifier.fillMaxSize().padding(padding))
-                list == null -> ErrorBox(Modifier.fillMaxSize().padding(padding), "重试") { loadKey++ }
-                list.isEmpty() -> EmptyReports(Modifier.fillMaxSize().padding(padding))
+                list == null && loading -> LoadingBox(Modifier.fillMaxSize())
+                list == null -> ErrorBox(Modifier.fillMaxSize(), "重试") { loadKey++ }
+                list.isEmpty() -> EmptyReports(Modifier.fillMaxSize())
                 else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(14.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(list, key = { it.id }) { s ->
-                        SessionCard(s) {
-                            detail = null
-                            detailFailed = false
-                            detailId = s.id
-                        }
+                        SessionCard(
+                            s = s,
+                            onClick = {
+                                detail = null
+                                detailFailed = false
+                                detailId = s.id
+                            },
+                            onDelete = { pendingDelete = s }
+                        )
                     }
                 }
             }
         }
     } else {
-        val context = LocalContext.current
         val titlePkg = detail?.summary?.pkg
             ?: summaries?.firstOrNull { it.id == currentId }?.pkg
         val titleText = remember(titlePkg) {
             titlePkg?.let { labelOf(context, it) } ?: "战报详情"
         }
-        Scaffold(
-            containerColor = BgColor,
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(
-                                titleText,
-                                color = TextMain,
-                                fontSize = 18.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text("性能战报", color = TextDim, fontSize = 11.sp)
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { detailId = null }) {
-                            Icon(Icons.Rounded.ArrowBack, contentDescription = "返回列表", tint = TextMain)
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = CardColor)
-                )
+        val currentSummary = summaries?.firstOrNull { it.id == currentId }
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { detailId = null }) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "返回列表", tint = TextMain)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        titleText,
+                        color = TextMain,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text("性能战报", color = TextDim, fontSize = 11.sp)
+                }
+                IconButton(
+                    onClick = { currentSummary?.let { pendingDelete = it } },
+                    enabled = !deleting && currentSummary != null
+                ) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "删除战报", tint = Red)
+                }
             }
-        ) { padding ->
+            Spacer(Modifier.height(8.dp))
             val d = detail
             when {
-                d != null -> DetailContent(d, Modifier.fillMaxSize().padding(padding))
-                detailFailed -> ErrorBox(Modifier.fillMaxSize().padding(padding), "返回列表") { detailId = null }
-                else -> LoadingBox(Modifier.fillMaxSize().padding(padding))
+                d != null -> DetailContent(d, Modifier.fillMaxSize())
+                detailFailed -> ErrorBox(Modifier.fillMaxSize(), "返回列表") { detailId = null }
+                else -> LoadingBox(Modifier.fillMaxSize())
             }
         }
+    }
+
+    val target = pendingDelete
+    if (target != null) {
+        AlertDialog(
+            onDismissRequest = { if (!deleting) pendingDelete = null },
+            title = { Text("删除战报", color = TextMain, fontSize = 16.sp) },
+            text = {
+                Text(
+                    "删除「${labelOf(context, target.pkg)}」这条战报？删除后无法恢复。",
+                    color = TextDim,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (!deleting) {
+                            deleting = true
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) { ReportsStore.delete(target.id) }
+                                deleting = false
+                                pendingDelete = null
+                                if (ok) {
+                                    if (detailId == target.id) detailId = null
+                                    loadKey++
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (deleting) "删除中…" else "删除", color = Red)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }, enabled = !deleting) {
+                    Text("取消", color = TextDim)
+                }
+            },
+            containerColor = CardColor
+        )
     }
 }
 
@@ -246,7 +287,7 @@ private fun ErrorBox(modifier: Modifier, buttonText: String, onClick: () -> Unit
 }
 
 @Composable
-private fun SessionCard(s: SessionSummary, onClick: () -> Unit) {
+private fun SessionCard(s: SessionSummary, onClick: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
     val appLabel = remember(s.pkg) { labelOf(context, s.pkg) }
     Column(
@@ -274,6 +315,15 @@ private fun SessionCard(s: SessionSummary, onClick: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (s.monitor) Tag("监控", Accent)
                 if (s.lock) Tag("锁频", Orange)
+            }
+            Spacer(Modifier.width(2.dp))
+            IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                Icon(
+                    Icons.Rounded.Delete,
+                    contentDescription = "删除",
+                    tint = Muted,
+                    modifier = Modifier.size(17.dp)
+                )
             }
         }
         Spacer(Modifier.height(12.dp))

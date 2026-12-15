@@ -78,9 +78,16 @@ object ReportsStore {
         }
     }
 
+    /** 删除一条战报；返回是否成功 */
+    fun delete(id: String): Boolean {
+        if (!id.matches(Regex("^[A-Za-z0-9_.]+$"))) return false
+        readRoot("rm -rf $SESSIONS_DIR/$id") ?: return false
+        val check = readRoot("test -d $SESSIONS_DIR/$id && echo yes || echo no") ?: return false
+        return check.trim() == "no"
+    }
+
     /** null 表示 root 读取失败；空列表表示还没有任何会话 */
-    fun loadSummaries(): List<SessionSummary>? {
-        val listing = readRoot("ls -1 $SESSIONS_DIR 2>/dev/null") ?: return null
+    fun loadSummaries(): List<SessionSummary>? {        val listing = readRoot("ls -1 $SESSIONS_DIR 2>/dev/null") ?: return null
         val ids = listing.lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() && it.matches(Regex("^[A-Za-z0-9_.]+$")) }

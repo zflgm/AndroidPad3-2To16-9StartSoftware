@@ -367,6 +367,7 @@ private fun Modifier.pressScale(interaction: MutableInteractionSource): Modifier
 private enum class FlareSection(val label: String) {
     Scheduler("调度"),
     Games("游戏"),
+    Reports("战报"),
     Settings("设置")
 }
 
@@ -397,15 +398,9 @@ internal fun FlareApp(
 ) {
     var sectionName by rememberSaveable { mutableStateOf(FlareSection.Scheduler.name) }
     val section = FlareSection.valueOf(sectionName)
-    var reportsOpen by rememberSaveable { mutableStateOf(false) }
     var consolePkg by rememberSaveable { mutableStateOf<String?>(null) }
     var consoleRect by remember { mutableStateOf<Rect?>(null) }
     val isDark = LocalFlarePalette.current.isDark
-
-    if (reportsOpen) {
-        ReportsScreen(onBack = { reportsOpen = false })
-        return
-    }
 
     Box(
         Modifier
@@ -427,7 +422,6 @@ internal fun FlareApp(
                 section = section,
                 isDark = isDark,
                 onSelect = { sectionName = it.name },
-                onReports = { reportsOpen = true },
                 onToggleAppearance = {
                     onAppearanceChange(if (isDark) "light" else "dark")
                 }
@@ -465,7 +459,10 @@ internal fun FlareApp(
                             onUndoRestore = onUndoRestore,
                             onDismissRestore = onDismissRestore
                         )
-                        FlareSection.Settings -> SettingsPage(
+                        FlareSection.Reports -> ReportsScreen(
+                    onBack = { sectionName = FlareSection.Scheduler.name }
+                )
+                FlareSection.Settings -> SettingsPage(
                             defaultRecord = defaultRecord,
                             defaultMode = defaultMode,
                             appearance = appearance,
@@ -512,7 +509,6 @@ private fun FlareNavRail(
     section: FlareSection,
     isDark: Boolean,
     onSelect: (FlareSection) -> Unit,
-    onReports: () -> Unit,
     onToggleAppearance: () -> Unit
 ) {
     Column(
@@ -551,15 +547,15 @@ private fun FlareNavRail(
         NavItem(Icons.Rounded.Apps, "游戏", section == FlareSection.Games) {
             onSelect(FlareSection.Games)
         }
-        NavItem(Icons.Rounded.Insights, "战报", false) {
-            onReports()
+        NavItem(Icons.Rounded.Insights, "战报", section == FlareSection.Reports) {
+            onSelect(FlareSection.Reports)
         }
         NavItem(Icons.Rounded.Settings, "设置", section == FlareSection.Settings) {
             onSelect(FlareSection.Settings)
         }
         Spacer(Modifier.weight(1f))
         Text("Uperf Game Turbo", color = FlareDim, fontSize = 10.sp)
-        Text("Flare 1.6.4", color = FlareFaint, fontSize = 10.sp)
+        Text("Flare 1.6.5", color = FlareFaint, fontSize = 10.sp)
     }
 }
 
@@ -1387,7 +1383,7 @@ private fun SettingsPage(
             Column(Modifier.padding(16.dp)) {
                 Text("关于", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                Text("Flare 性能调度器 1.6.4", color = FlareDim, fontSize = 12.sp)
+                Text("Flare 性能调度器 1.6.5", color = FlareDim, fontSize = 12.sp)
                 Text("模块：lolm_169_auto · Uperf Game Turbo", color = FlareDim, fontSize = 11.sp)
             }
         }
