@@ -4,10 +4,34 @@ package com.zflgm.lolm169
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,6 +39,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,12 +60,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Balance
+import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.Button
@@ -66,6 +96,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +120,124 @@ internal val FlareLine = Color(0xFF1D2739)
 internal val FlareGreen = Color(0xFF4DD0A1)
 internal val FlareAmber = Color(0xFFFFB74D)
 internal val FlareRed = Color(0xFFFF6B6B)
+
+/** 每个模式一套独立的强调色、光晕色、图标和渐变。 */
+private data class ModeVisual(
+    val accent: Color,
+    val glow: Color,
+    val icon: ImageVector,
+    val gradient: List<Color>
+)
+
+private fun modeVisual(value: String): ModeVisual = when (value) {
+    "powersave" -> ModeVisual(
+        accent = Color(0xFF4DD0A1),
+        glow = Color(0xFF123A2C),
+        icon = Icons.Rounded.BatterySaver,
+        gradient = listOf(Color(0xFF6FE7BE), Color(0xFF2E9E7A))
+    )
+    "balance" -> ModeVisual(
+        accent = Color(0xFF6FC3FF),
+        glow = Color(0xFF122A44),
+        icon = Icons.Rounded.Balance,
+        gradient = listOf(Color(0xFF9BD8FF), Color(0xFF3A7BD5))
+    )
+    "performance" -> ModeVisual(
+        accent = Color(0xFF9B7BFF),
+        glow = Color(0xFF231A44),
+        icon = Icons.Rounded.Speed,
+        gradient = listOf(Color(0xFFC0A8FF), Color(0xFF7B5CFF))
+    )
+    "fast" -> ModeVisual(
+        accent = Color(0xFFFFB74D),
+        glow = Color(0xFF3F2A0C),
+        icon = Icons.Rounded.Bolt,
+        gradient = listOf(Color(0xFFFFD08A), Color(0xFFFF9E3D))
+    )
+    "crazy" -> ModeVisual(
+        accent = Color(0xFFFF5C8A),
+        glow = Color(0xFF3F0F1F),
+        icon = Icons.Rounded.LocalFireDepartment,
+        gradient = listOf(Color(0xFFFF8FB0), Color(0xFFFF3D6E))
+    )
+    else -> ModeVisual(
+        accent = FlareAccent,
+        glow = Color(0xFF10202F),
+        icon = Icons.Rounded.Speed,
+        gradient = listOf(FlareAccent, FlareViolet)
+    )
+}
+
+/** 带呼吸和扩散波纹的状态点。 */
+@Composable
+private fun PulseDot(color: Color, active: Boolean, size: androidx.compose.ui.unit.Dp = 8.dp) {
+    val transition = rememberInfiniteTransition(label = "pulse")
+    val wave by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (active) 2.6f else 1f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
+        label = "wave"
+    )
+    val waveAlpha by transition.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
+        label = "waveAlpha"
+    )
+    val breath by transition.animateFloat(
+        initialValue = 0.68f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breath"
+    )
+    Box(Modifier.size(size * 2.6f), contentAlignment = Alignment.Center) {
+        if (active) {
+            Box(
+                Modifier
+                    .size(size)
+                    .graphicsLayer {
+                        scaleX = wave
+                        scaleY = wave
+                        alpha = waveAlpha
+                    }
+                    .background(color, CircleShape)
+            )
+            Box(
+                Modifier
+                    .size(size)
+                    .graphicsLayer {
+                        scaleX = wave * 0.7f
+                        scaleY = wave * 0.7f
+                        alpha = waveAlpha * 0.65f
+                    }
+                    .background(color, CircleShape)
+            )
+        }
+        Box(
+            Modifier
+                .size(size)
+                .graphicsLayer { alpha = if (active) breath else 1f }
+                .background(color, CircleShape)
+        )
+    }
+}
+
+@Composable
+private fun Modifier.pressScale(interaction: MutableInteractionSource): Modifier {
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = spring(
+            stiffness = Spring.StiffnessMediumLow,
+            dampingRatio = Spring.DampingRatioMediumBouncy
+        ),
+        label = "press"
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
 
 private enum class FlareSection(val label: String) {
     Scheduler("调度"),
@@ -128,41 +278,67 @@ internal fun FlareApp(
         return
     }
 
-    Row(Modifier.fillMaxSize().background(FlareBg).statusBarsPadding().navigationBarsPadding()) {
-        FlareNavRail(
-            section = section,
-            onSelect = { sectionName = it.name },
-            onReports = { reportsOpen = true }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF0B1120), FlareBg)))
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(320.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(FlareViolet.copy(alpha = 0.10f), Color.Transparent)
+                    )
+                )
         )
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            when (section) {
-                FlareSection.Scheduler -> SchedulerPage(
-                    defaultMode = defaultMode,
-                    pendingRestore = pendingRestore,
-                    onDefaultModeChange = onDefaultModeChange,
-                    onUndoRestore = onUndoRestore,
-                    onDismissRestore = onDismissRestore
-                )
-                FlareSection.Games -> GamesPage(
-                    apps = apps,
-                    isGrid = isGrid,
-                    ratios = ratios,
-                    modes = modes,
-                    pendingRestore = pendingRestore,
-                    onToggleStyle = onToggleStyle,
-                    onAdd = onAdd,
-                    onOpenConsole = { consolePkg = it },
-                    onUndoRestore = onUndoRestore,
-                    onDismissRestore = onDismissRestore
-                )
-                FlareSection.Settings -> SettingsPage(
-                    defaultRecord = defaultRecord,
-                    defaultMode = defaultMode,
-                    onToggleDefaultRecord = onToggleDefaultRecord,
-                    onDefaultModeChange = onDefaultModeChange,
-                    onCleanWechat = onCleanWechat,
-                    onRestore = onRestore
-                )
+        Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            FlareNavRail(
+                section = section,
+                onSelect = { sectionName = it.name },
+                onReports = { reportsOpen = true }
+            )
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                AnimatedContent(
+                    targetState = section,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        (fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInVertically { it / 40 }) togetherWith
+                            fadeOut(tween(140))
+                    },
+                    label = "section"
+                ) { current ->
+                    when (current) {
+                        FlareSection.Scheduler -> SchedulerPage(
+                            defaultMode = defaultMode,
+                            pendingRestore = pendingRestore,
+                            onDefaultModeChange = onDefaultModeChange,
+                            onUndoRestore = onUndoRestore,
+                            onDismissRestore = onDismissRestore
+                        )
+                        FlareSection.Games -> GamesPage(
+                            apps = apps,
+                            isGrid = isGrid,
+                            ratios = ratios,
+                            modes = modes,
+                            pendingRestore = pendingRestore,
+                            onToggleStyle = onToggleStyle,
+                            onAdd = onAdd,
+                            onOpenConsole = { consolePkg = it },
+                            onUndoRestore = onUndoRestore,
+                            onDismissRestore = onDismissRestore
+                        )
+                        FlareSection.Settings -> SettingsPage(
+                            defaultRecord = defaultRecord,
+                            defaultMode = defaultMode,
+                            onToggleDefaultRecord = onToggleDefaultRecord,
+                            onDefaultModeChange = onDefaultModeChange,
+                            onCleanWechat = onCleanWechat,
+                            onRestore = onRestore
+                        )
+                    }
+                }
             }
         }
     }
@@ -202,7 +378,7 @@ private fun FlareNavRail(
         modifier = Modifier
             .width(216.dp)
             .fillMaxHeight()
-            .background(FlareCard)
+            .background(FlareCard.copy(alpha = 0.74f))
             .padding(horizontal = 14.dp, vertical = 20.dp)
     ) {
         Text(
@@ -214,7 +390,15 @@ private fun FlareNavRail(
             )
         )
         Text("性能调度器", color = FlareDim, fontSize = 11.sp)
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier
+                .width(30.dp)
+                .height(2.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Brush.horizontalGradient(listOf(FlareAccent, FlareViolet)))
+        )
+        Spacer(Modifier.height(22.dp))
         NavItem(Icons.Rounded.Tune, "调度", section == FlareSection.Scheduler) {
             onSelect(FlareSection.Scheduler)
         }
@@ -229,7 +413,7 @@ private fun FlareNavRail(
         }
         Spacer(Modifier.weight(1f))
         Text("Uperf Game Turbo", color = FlareDim, fontSize = 10.sp)
-        Text("Flare 1.4", color = Color(0xFF55607A), fontSize = 10.sp)
+        Text("Flare 1.5", color = Color(0xFF55607A), fontSize = 10.sp)
     }
 }
 
@@ -240,16 +424,39 @@ private fun NavItem(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val background by animateColorAsState(
+        targetValue = if (selected) FlareAccent.copy(alpha = 0.14f) else Color.Transparent,
+        animationSpec = tween(220),
+        label = "navBg"
+    )
+    val foreground by animateColorAsState(
+        targetValue = if (selected) FlareAccent else FlareDim,
+        animationSpec = tween(220),
+        label = "navFg"
+    )
+    val barHeight by animateDpAsState(
+        targetValue = if (selected) 18.dp else 6.dp,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "navBar"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) FlareAccent.copy(alpha = 0.14f) else Color.Transparent)
+            .background(background)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 10.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = label, tint = if (selected) FlareAccent else FlareDim, modifier = Modifier.size(21.dp))
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(barHeight)
+                .clip(RoundedCornerShape(2.dp))
+                .background(if (selected) FlareAccent else Color.Transparent)
+        )
+        Spacer(Modifier.width(9.dp))
+        Icon(icon, contentDescription = label, tint = foreground, modifier = Modifier.size(21.dp))
         Spacer(Modifier.width(12.dp))
         Text(
             label,
@@ -317,21 +524,49 @@ private fun SchedulerPage(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         PageHeader("调度", "全局性能模式与 Uperf 状态")
-        if (pendingRestore != null) {
-            PendingRestoreBanner(pendingRestore, onUndoRestore, onDismissRestore)
+        AnimatedVisibility(
+            visible = pendingRestore != null,
+            enter = fadeIn(tween(220)) + expandVertically(tween(260, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(140))
+        ) {
+            pendingRestore?.let { PendingRestoreBanner(it, onUndoRestore, onDismissRestore) }
         }
         StatusCard(snapshot, loading, applying)
         Text("全局模式", color = FlareDim, fontSize = 12.sp)
         val modes = UperfStore.modes
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FlareModeCard(modes[0], snapshot, applying, restoring, Modifier.weight(1f)) { pendingMode = it }
-            FlareModeCard(modes[1], snapshot, applying, restoring, Modifier.weight(1f)) { pendingMode = it }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val spacing = 12.dp
+            if (maxWidth >= 900.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                    modes.forEach { mode ->
+                        FlareModeCard(
+                            mode = mode,
+                            snapshot = snapshot,
+                            applying = applying,
+                            restoring = restoring,
+                            modifier = Modifier.weight(1f)
+                        ) { pendingMode = it }
+                    }
+                }
+            } else {
+                val cardWidth = (maxWidth - spacing) / 2f
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    verticalArrangement = Arrangement.spacedBy(spacing)
+                ) {
+                    modes.forEach { mode ->
+                        FlareModeCard(
+                            mode = mode,
+                            snapshot = snapshot,
+                            applying = applying,
+                            restoring = restoring,
+                            modifier = Modifier.width(cardWidth)
+                        ) { pendingMode = it }
+                    }
+                }
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FlareModeCard(modes[2], snapshot, applying, restoring, Modifier.weight(1f)) { pendingMode = it }
-            FlareModeCard(modes[3], snapshot, applying, restoring, Modifier.weight(1f)) { pendingMode = it }
-        }
-        FlareModeCard(modes[4], snapshot, applying, restoring, Modifier.fillMaxWidth()) { pendingMode = it }
         Text("游戏退出后恢复", color = FlareDim, fontSize = 12.sp)
         DefaultModeRow(defaultMode, onDefaultModeChange)
         if (snapshot.perappBackedUp) {
@@ -399,67 +634,104 @@ private fun PendingRestoreBanner(
 
 @Composable
 private fun StatusCard(s: SchedulerSnapshot, loading: Boolean, applying: String?) {
-    Column(
+    val visual = modeVisual(if (applying != null) applying else s.mode)
+    val statusColor = when {
+        !s.available -> FlareDim
+        s.running -> FlareGreen
+        else -> FlareAmber
+    }
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(FlareCard)
-            .padding(20.dp)
+            .border(BorderStroke(1.dp, FlareLine), RoundedCornerShape(20.dp))
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Uperf Game Turbo", color = FlareText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            Text(
-                when {
-                    loading -> "读取中"
-                    s.available -> "v${s.version.ifBlank { "?" }}"
-                    else -> "未检测到"
-                },
-                color = FlareDim,
-                fontSize = 11.sp
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (s.running) FlareGreen else FlareAmber)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                when {
-                    !s.available -> "模块未安装"
-                    s.running -> "守护进程运行中"
-                    else -> "守护进程已暂停"
-                },
-                color = FlareDim,
-                fontSize = 12.sp
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                when {
-                    s.perappManaged -> "已接管按应用规则"
-                    s.perappBackedUp -> "按应用规则生效中"
-                    else -> "默认按应用规则"
-                },
-                color = if (s.perappManaged) FlareGreen else FlareDim,
-                fontSize = 11.sp
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Text("当前模式", color = FlareDim, fontSize = 11.sp)
-        Text(
-            when {
-                applying != null -> "切换到${UperfStore.labelOf(applying)}…"
-                s.mode.isBlank() -> "未知"
-                else -> UperfStore.labelOf(s.mode)
-            },
-            color = FlareAccent,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(190.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(visual.accent.copy(alpha = 0.13f), Color.Transparent)
+                    )
+                )
         )
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(visual.accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        visual.icon,
+                        contentDescription = null,
+                        tint = visual.accent,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text("Uperf Game Turbo", color = FlareText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    when {
+                        loading -> "读取中"
+                        s.available -> "v${s.version.ifBlank { "?" }}"
+                        else -> "未检测到"
+                    },
+                    color = FlareDim,
+                    fontSize = 11.sp
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PulseDot(color = statusColor, active = s.running)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    when {
+                        !s.available -> "模块未安装"
+                        s.running -> "守护进程运行中"
+                        else -> "守护进程已暂停"
+                    },
+                    color = FlareDim,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    when {
+                        s.perappManaged -> "已接管按应用规则"
+                        s.perappBackedUp -> "按应用规则生效中"
+                        else -> "默认按应用规则"
+                    },
+                    color = if (s.perappManaged) FlareGreen else FlareDim,
+                    fontSize = 11.sp
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("当前模式", color = FlareDim, fontSize = 11.sp)
+            AnimatedContent(
+                targetState = when {
+                    applying != null -> "切换到${UperfStore.labelOf(applying)}…"
+                    s.mode.isBlank() -> "未知"
+                    else -> UperfStore.labelOf(s.mode)
+                },
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically { it / 3 }) togetherWith
+                        (fadeOut(tween(140)) + slideOutVertically { -it / 3 })
+                },
+                label = "currentMode"
+            ) { text ->
+                Text(
+                    text,
+                    color = visual.accent,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
 
@@ -472,40 +744,100 @@ private fun FlareModeCard(
     modifier: Modifier,
     onSelect: (String) -> Unit
 ) {
+    val visual = modeVisual(mode.value)
     val selected = snapshot.mode == mode.value
     val enabled = snapshot.available && applying == null && !restoring
+    val interaction = remember { MutableInteractionSource() }
+    val background by animateColorAsState(
+        targetValue = if (selected) visual.glow.copy(alpha = 0.62f) else FlareCard,
+        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        label = "modeBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) visual.accent else FlareLine,
+        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        label = "modeBorder"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) visual.accent else FlareText,
+        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        label = "modeLabel"
+    )
+    val badgeAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(220),
+        label = "badge"
+    )
     Column(
         modifier = modifier
+            .pressScale(interaction)
+            .defaultMinSize(minHeight = 150.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) FlareCardHi else FlareCard)
-            .border(
-                BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) FlareAccent else FlareLine),
-                RoundedCornerShape(18.dp)
-            )
-            .clickable(enabled = enabled) { onSelect(mode.value) }
-            .padding(18.dp)
+            .background(background)
+            .border(BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor), RoundedCornerShape(18.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled
+            ) { onSelect(mode.value) }
+            .padding(16.dp)
     ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        if (selected) visual.gradient else listOf(FlareLine, FlareLine)
+                    )
+                )
+        )
+        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                visual.icon,
+                contentDescription = null,
+                tint = if (selected) visual.accent else FlareDim,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(7.dp))
             Text(
                 mode.label,
-                color = if (selected) FlareAccent else FlareText,
-                fontSize = 18.sp,
+                color = labelColor,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.weight(1f))
             when {
                 applying == mode.value -> CircularProgressIndicator(
                     modifier = Modifier.size(14.dp),
-                    color = FlareAccent,
+                    color = visual.accent,
                     strokeWidth = 2.dp
                 )
-                selected -> Text("当前", color = FlareAccent, fontSize = 11.sp)
+                badgeAlpha > 0.01f -> Text(
+                    "当前",
+                    color = visual.accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.graphicsLayer { alpha = badgeAlpha }
+                )
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(mode.desc, color = FlareDim, fontSize = 12.sp)
-        Spacer(Modifier.height(10.dp))
-        Text(mode.value, color = if (selected) FlareViolet else Color(0xFF55607A), fontSize = 10.sp)
+        Text(
+            mode.desc,
+            color = FlareDim,
+            fontSize = 11.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            mode.value,
+            color = if (selected) visual.accent.copy(alpha = 0.75f) else Color(0xFF55607A),
+            fontSize = 9.sp
+        )
     }
 }
 
@@ -516,6 +848,7 @@ private fun DefaultModeRow(defaultMode: String, onChange: (String) -> Unit) {
             SelectChip(
                 label = mode.label,
                 selected = defaultMode == mode.value,
+                accent = modeVisual(mode.value).accent,
                 onClick = { onChange(mode.value) }
             )
         }
@@ -523,16 +856,36 @@ private fun DefaultModeRow(defaultMode: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SelectChip(
+    label: String,
+    selected: Boolean,
+    accent: Color = FlareAccent,
+    onClick: () -> Unit
+) {
+    val background by animateColorAsState(
+        targetValue = if (selected) accent.copy(alpha = 0.16f) else FlareCard,
+        animationSpec = tween(220),
+        label = "chipBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) accent else FlareLine,
+        animationSpec = tween(220),
+        label = "chipBorder"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) accent else FlareDim,
+        animationSpec = tween(220),
+        label = "chipFg"
+    )
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) FlareAccent.copy(alpha = 0.16f) else FlareCard)
-            .border(BorderStroke(1.dp, if (selected) FlareAccent else FlareLine), RoundedCornerShape(10.dp))
+            .background(background)
+            .border(BorderStroke(1.dp, borderColor), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp)
     ) {
-        Text(label, color = if (selected) FlareAccent else FlareDim, fontSize = 13.sp)
+        Text(label, color = contentColor, fontSize = 13.sp)
     }
 }
 
@@ -570,9 +923,15 @@ private fun GamesPage(
                 }
             }
         }
-        if (pendingRestore != null) {
-            Spacer(Modifier.height(12.dp))
-            PendingRestoreBanner(pendingRestore, onUndoRestore, onDismissRestore)
+        AnimatedVisibility(
+            visible = pendingRestore != null,
+            enter = fadeIn(tween(220)) + expandVertically(tween(260, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(140))
+        ) {
+            Column {
+                Spacer(Modifier.height(12.dp))
+                pendingRestore?.let { PendingRestoreBanner(it, onUndoRestore, onDismissRestore) }
+            }
         }
         if (apps.isEmpty()) {
             Column(
@@ -599,6 +958,7 @@ private fun GamesPage(
                         pkg = pkg,
                         ratioLabel = ratios[pkg] ?: DEFAULT_RATIO.label,
                         mode = modes[pkg] ?: GLOBAL_MODE,
+                        modifier = Modifier.animateItem(),
                         onClick = { onOpenConsole(pkg) }
                     )
                 }
@@ -613,6 +973,7 @@ private fun GamesPage(
                         pkg = pkg,
                         ratioLabel = ratios[pkg] ?: DEFAULT_RATIO.label,
                         mode = modes[pkg] ?: GLOBAL_MODE,
+                        modifier = Modifier.animateItem(),
                         onClick = { onOpenConsole(pkg) }
                     )
                 }
@@ -622,17 +983,25 @@ private fun GamesPage(
 }
 
 @Composable
-private fun GameCard(pkg: String, ratioLabel: String, mode: String, onClick: () -> Unit) {
+private fun GameCard(
+    pkg: String,
+    ratioLabel: String,
+    mode: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     val context = LocalContext.current
     val label = remember(pkg) { labelOf(context, pkg) }
     val pm = context.packageManager
+    val interaction = remember { MutableInteractionSource() }
     Column(
-        modifier = Modifier
+        modifier = modifier
+            .pressScale(interaction)
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(FlareCard)
             .border(BorderStroke(1.dp, FlareLine), RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -665,16 +1034,24 @@ private fun GameCard(pkg: String, ratioLabel: String, mode: String, onClick: () 
 }
 
 @Composable
-private fun GameRow(pkg: String, ratioLabel: String, mode: String, onClick: () -> Unit) {
+private fun GameRow(
+    pkg: String,
+    ratioLabel: String,
+    mode: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     val context = LocalContext.current
     val label = remember(pkg) { labelOf(context, pkg) }
     val pm = context.packageManager
+    val interaction = remember { MutableInteractionSource() }
     Row(
-        modifier = Modifier
+        modifier = modifier
+            .pressScale(interaction)
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(FlareCard)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -746,7 +1123,7 @@ private fun SettingsPage(
             Column(Modifier.padding(16.dp)) {
                 Text("关于", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                Text("Flare 性能调度器 1.4", color = FlareDim, fontSize = 12.sp)
+                Text("Flare 性能调度器 1.5", color = FlareDim, fontSize = 12.sp)
                 Text("模块：lolm_169_auto · Uperf Game Turbo", color = FlareDim, fontSize = 11.sp)
             }
         }
@@ -826,6 +1203,10 @@ private fun LaunchConsole(
     var selectedMode by rememberSaveable(pkg) { mutableStateOf(mode) }
     var clean by rememberSaveable(pkg) { mutableStateOf(cleanWechat) }
     var recordEnabled by rememberSaveable(pkg) { mutableStateOf(record) }
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enter.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+    }
 
     BackHandler { onDismiss(ratio, selectedMode, clean, recordEnabled) }
 
@@ -836,6 +1217,12 @@ private fun LaunchConsole(
         Column(
             Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    alpha = enter.value
+                    val s = 0.975f + 0.025f * enter.value
+                    scaleX = s
+                    scaleY = s
+                }
                 .background(Brush.verticalGradient(listOf(Color(0xFF0B1220), FlareBg, FlareBg)))
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -1049,7 +1436,12 @@ private fun ConsoleSettings(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SelectChip("跟随全局", selectedMode == GLOBAL_MODE) { onMode(GLOBAL_MODE) }
             UperfStore.modes.forEach { m ->
-                SelectChip(m.label, selectedMode == m.value) { onMode(m.value) }
+                SelectChip(
+                    label = m.label,
+                    selected = selectedMode == m.value,
+                    accent = modeVisual(m.value).accent,
+                    onClick = { onMode(m.value) }
+                )
             }
         }
         Spacer(Modifier.height(8.dp))
