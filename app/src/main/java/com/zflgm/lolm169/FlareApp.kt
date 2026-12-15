@@ -65,8 +65,10 @@ import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -376,6 +378,7 @@ internal fun FlareApp(
     val section = FlareSection.valueOf(sectionName)
     var reportsOpen by rememberSaveable { mutableStateOf(false) }
     var consolePkg by rememberSaveable { mutableStateOf<String?>(null) }
+    val isDark = LocalFlarePalette.current.isDark
 
     if (reportsOpen) {
         ReportsScreen(onBack = { reportsOpen = false })
@@ -400,8 +403,12 @@ internal fun FlareApp(
         Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             FlareNavRail(
                 section = section,
+                isDark = isDark,
                 onSelect = { sectionName = it.name },
-                onReports = { reportsOpen = true }
+                onReports = { reportsOpen = true },
+                onToggleAppearance = {
+                    onAppearanceChange(if (isDark) "light" else "dark")
+                }
             )
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 AnimatedContent(
@@ -477,25 +484,32 @@ internal fun FlareApp(
 @Composable
 private fun FlareNavRail(
     section: FlareSection,
+    isDark: Boolean,
     onSelect: (FlareSection) -> Unit,
-    onReports: () -> Unit
+    onReports: () -> Unit,
+    onToggleAppearance: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .width(216.dp)
             .fillMaxHeight()
-            .background(FlareCard.copy(alpha = if (LocalFlarePalette.current.isDark) 0.74f else 0.86f))
+            .background(FlareCard.copy(alpha = if (isDark) 0.74f else 0.86f))
             .padding(horizontal = 14.dp, vertical = 20.dp)
     ) {
-        Text(
-            "Flare",
-            style = TextStyle(
-                brush = Brush.linearGradient(listOf(FlareLogoStart, FlareViolet)),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold
-            )
-        )
-        Text("性能调度器", color = FlareDim, fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Flare",
+                    style = TextStyle(
+                        brush = Brush.linearGradient(listOf(FlareLogoStart, FlareViolet)),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Text("性能调度器", color = FlareDim, fontSize = 11.sp)
+            }
+            ThemeToggle(isDark = isDark, onToggle = onToggleAppearance)
+        }
         Spacer(Modifier.height(8.dp))
         Box(
             Modifier
@@ -519,7 +533,42 @@ private fun FlareNavRail(
         }
         Spacer(Modifier.weight(1f))
         Text("Uperf Game Turbo", color = FlareDim, fontSize = 10.sp)
-        Text("Flare 1.6", color = FlareFaint, fontSize = 10.sp)
+        Text("Flare 1.6.1", color = FlareFaint, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun ThemeToggle(isDark: Boolean, onToggle: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .pressScale(interaction)
+            .size(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(FlareCard)
+            .border(BorderStroke(1.dp, FlareLine), RoundedCornerShape(12.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onToggle
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        AnimatedContent(
+            targetState = isDark,
+            transitionSpec = {
+                (fadeIn(tween(220)) + scaleIn(initialScale = 0.5f)) togetherWith
+                    fadeOut(tween(140))
+            },
+            label = "themeToggle"
+        ) { dark ->
+            Icon(
+                imageVector = if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                contentDescription = if (dark) "切换到浅色模式" else "切换到深色模式",
+                tint = if (dark) FlareAmber else FlareViolet,
+                modifier = Modifier.size(19.dp)
+            )
+        }
     }
 }
 
@@ -1260,7 +1309,7 @@ private fun SettingsPage(
             Column(Modifier.padding(16.dp)) {
                 Text("关于", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                Text("Flare 性能调度器 1.6", color = FlareDim, fontSize = 12.sp)
+                Text("Flare 性能调度器 1.6.1", color = FlareDim, fontSize = 12.sp)
                 Text("模块：lolm_169_auto · Uperf Game Turbo", color = FlareDim, fontSize = 11.sp)
             }
         }
