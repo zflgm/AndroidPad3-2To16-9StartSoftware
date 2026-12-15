@@ -551,7 +551,7 @@ private fun FlareNavRail(
         }
         Spacer(Modifier.weight(1f))
         Text("Uperf Game Turbo", color = FlareDim, fontSize = 10.sp)
-        Text("Flare 1.6.2", color = FlareFaint, fontSize = 10.sp)
+        Text("Flare 1.6.3", color = FlareFaint, fontSize = 10.sp)
     }
 }
 
@@ -1173,12 +1173,12 @@ private fun GameCard(
     val label = remember(pkg) { labelOf(context, pkg) }
     val pm = context.packageManager
     val interaction = remember { MutableInteractionSource() }
-    val halo = remember { Animatable(1f) }
+    val ripple = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val modeColor = if (mode == GLOBAL_MODE) FlareAccent else modeVisual(mode).accent
     var cardCenter by remember { mutableStateOf(Offset.Zero) }
-    Column(
+    Box(
         modifier = modifier
             .pressScale(interaction)
             .fillMaxWidth()
@@ -1195,52 +1195,70 @@ private fun GameCard(
             .clickable(interactionSource = interaction, indication = null) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 scope.launch {
-                    halo.snapTo(0f)
-                    halo.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+                    ripple.snapTo(0f)
+                    ripple.animateTo(1f, tween(460, easing = FastOutSlowInEasing))
                 }
                 scope.launch {
-                    delay(90)
+                    delay(160)
                     onClick(cardCenter)
                 }
             }
-            .padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(contentAlignment = Alignment.BottomEnd) {
-            Box(contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(84.dp)) {
-                    if (halo.value < 1f) {
-                        drawCircle(
-                            color = modeColor.copy(alpha = 0.42f * (1f - halo.value)),
-                            radius = size.minDimension / 2f * (0.52f + 0.72f * halo.value),
-                            style = Stroke(width = 2.dp.toPx())
-                        )
-                    }
-                }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(contentAlignment = Alignment.BottomEnd) {
                 AppIcon(pm, pkg, 62.dp)
+                Box(
+                    Modifier
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(FlareAccent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = FlareOnAccent, modifier = Modifier.size(14.dp))
+                }
             }
-            Box(
-                Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(FlareAccent),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = FlareOnAccent, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                label,
+                color = FlareText,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MiniBadge(ratioLabel, FlareAccent)
+                MiniBadge(if (mode == GLOBAL_MODE) "跟随全局" else UperfStore.labelOf(mode), FlareViolet)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            label,
-            color = FlareText,
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MiniBadge(ratioLabel, FlareAccent)
-            MiniBadge(if (mode == GLOBAL_MODE) "跟随全局" else UperfStore.labelOf(mode), FlareViolet)
+        if (ripple.value < 1f) {
+            Canvas(Modifier.matchParentSize()) {
+                val p = ripple.value
+                val maxRadius = size.maxDimension * 0.85f
+                val radius = maxRadius * (0.18f + 0.82f * p)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.55f * (1f - p)),
+                            modeColor.copy(alpha = 0.38f * (1f - p)),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = radius
+                    ),
+                    radius = radius,
+                    center = center
+                )
+                drawCircle(
+                    color = modeColor.copy(alpha = 0.60f * (1f - p)),
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            }
         }
     }
 }
@@ -1372,7 +1390,7 @@ private fun SettingsPage(
             Column(Modifier.padding(16.dp)) {
                 Text("关于", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                Text("Flare 性能调度器 1.6.2", color = FlareDim, fontSize = 12.sp)
+                Text("Flare 性能调度器 1.6.3", color = FlareDim, fontSize = 12.sp)
                 Text("模块：lolm_169_auto · Uperf Game Turbo", color = FlareDim, fontSize = 11.sp)
             }
         }
@@ -1477,6 +1495,7 @@ private fun LaunchConsole(
         }
         launch { enter.animateTo(1f, tween(300, easing = FastOutSlowInEasing)) }
     }
+    val consoleAccent = if (mode == GLOBAL_MODE) FlareAccent else modeVisual(mode).accent
     val pivot = if (consoleSize.width > 0 && consoleSize.height > 0 && origin != null) {
         TransformOrigin(
             (origin.x / consoleSize.width).coerceIn(0f, 1f),
@@ -1495,7 +1514,8 @@ private fun LaunchConsole(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.55f * enter.value))
+                .background(Color.Black.copy(alpha = 0.50f * enter.value))
+                .background(consoleAccent.copy(alpha = 0.16f * enter.value))
         ) {
             Column(
                 Modifier
@@ -1503,7 +1523,7 @@ private fun LaunchConsole(
                     .onGloballyPositioned { consoleSize = it.size }
                     .graphicsLayer {
                         alpha = enter.value
-                        val s = 0.82f + 0.18f * enter.value
+                        val s = 0.72f + 0.28f * enter.value
                         scaleX = s
                         scaleY = s
                         transformOrigin = pivot
