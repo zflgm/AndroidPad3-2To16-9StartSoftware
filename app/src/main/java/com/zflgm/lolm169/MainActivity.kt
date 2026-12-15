@@ -36,6 +36,7 @@ private const val RECOVER_SCRIPT = "/data/adb/modules/lolm_169_auto/recover.sh"
 private const val RATIO_KEY = "ratio_"
 private const val MODE_KEY = "mode_"
 private const val CLEAN_MM_KEY = "cleanmm_"
+private const val RECORD_KEY = "record_"
 private const val DEFAULT_MODE_KEY = "default_mode"
 private const val WECHAT_PKG = "com.tencent.mm"
 private const val CLEAN_MM_CMD =
@@ -68,7 +69,8 @@ class MainActivity : ComponentActivity() {
     private var ratios by mutableStateOf<Map<String, String>>(emptyMap())
     private var modes by mutableStateOf<Map<String, String>>(emptyMap())
     private var cleanMm by mutableStateOf<Map<String, Boolean>>(emptyMap())
-    private var monitorEnabled by mutableStateOf(false)
+    private var records by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    private var defaultRecord by mutableStateOf(false)
     private var defaultMode by mutableStateOf(DEFAULT_MODE)
     private var pendingRestore by mutableStateOf<PendingRestore?>(null)
 
@@ -89,6 +91,7 @@ class MainActivity : ComponentActivity() {
         apps = apps + pkg
         modes = modes + (pkg to GLOBAL_MODE)
         cleanMm = cleanMm + (pkg to true)
+        records = records + (pkg to defaultRecord)
         saveApps()
         toast("已添加")
     }
@@ -101,7 +104,7 @@ class MainActivity : ComponentActivity() {
             .split(",")
             .filter { it.isNotBlank() }
         isGrid = prefs.getBoolean("grid", true)
-        monitorEnabled = prefs.getBoolean("monitor", false)
+        defaultRecord = prefs.getBoolean("monitor", false)
         defaultMode = prefs.getString(DEFAULT_MODE_KEY, DEFAULT_MODE) ?: DEFAULT_MODE
         ratios = apps.associateWith { pkg ->
             prefs.getString(RATIO_KEY + pkg, DEFAULT_RATIO.label) ?: DEFAULT_RATIO.label
@@ -110,6 +113,7 @@ class MainActivity : ComponentActivity() {
             prefs.getString(MODE_KEY + pkg, GLOBAL_MODE) ?: GLOBAL_MODE
         }
         cleanMm = apps.associateWith { pkg -> prefs.getBoolean(CLEAN_MM_KEY + pkg, true) }
+        records = apps.associateWith { pkg -> prefs.getBoolean(RECORD_KEY + pkg, defaultRecord) }
 
         thread {
             UperfStore.saveDefaultMode(defaultMode)
@@ -133,13 +137,14 @@ class MainActivity : ComponentActivity() {
                     ratios = ratios,
                     modes = modes,
                     cleanMm = cleanMm,
-                    monitorEnabled = monitorEnabled,
+                    records = records,
+                    defaultRecord = defaultRecord,
                     defaultMode = defaultMode,
                     pendingRestore = pendingRestore,
-                    onToggleMonitor = {
-                        monitorEnabled = !monitorEnabled
-                        prefs.edit().putBoolean("monitor", monitorEnabled).apply()
-                        toast(if (monitorEnabled) "性能记录已开启" else "性能记录已关闭")
+                    onToggleDefaultRecord = {
+                        defaultRecord = !defaultRecord
+                        prefs.edit().putBoolean("monitor", defaultRecord).apply()
+                        toast(if (defaultRecord) "新游戏默认记录已开启" else "新游戏默认记录已关闭")
                     },
                     onToggleStyle = {
                         isGrid = !isGrid
@@ -198,15 +203,17 @@ class MainActivity : ComponentActivity() {
     private fun ratioArgFor(label: String): String =
         RATIO_OPTIONS.firstOrNull { it.label == label }?.arg ?: DEFAULT_RATIO.arg
 
-    private fun saveApp(pkg: String, ratioLabel: String, mode: String, clean: Boolean) {
+    private fun saveApp(pkg: String, ratioLabel: String, mode: String, clean: Boolean, record: Boolean) {
         prefs.edit()
             .putString(RATIO_KEY + pkg, ratioLabel)
             .putString(MODE_KEY + pkg, mode)
             .putBoolean(CLEAN_MM_KEY + pkg, clean)
+            .putBoolean(RECORD_KEY + pkg, record)
             .apply()
         ratios = ratios + (pkg to ratioLabel)
         modes = modes + (pkg to mode)
         cleanMm = cleanMm + (pkg to clean)
+        records = records + (pkg to record)
     }
 
     private fun removeApp(pkg: String) {
@@ -216,13 +223,15 @@ class MainActivity : ComponentActivity() {
             .remove(RATIO_KEY + pkg)
             .remove(MODE_KEY + pkg)
             .remove(CLEAN_MM_KEY + pkg)
+            .remove(RECORD_KEY + pkg)
             .apply()
         ratios = ratios - pkg
         modes = modes - pkg
         cleanMm = cleanMm - pkg
+        records = records - pkg
     }
 
-    private fun launchPackage(pkg: String, ratioLabel: String, mode: String, clean: Boolean) {
+    private fun launchPackage(pkg: String, ratioLabel: String, mode: String, clean: Boolean, record: Boolean) {
         if (!pkg.matches(Regex("^[A-Za-z0-9_.]+$"))) {
             toast("包名不合法")
             return
@@ -232,9 +241,9 @@ class MainActivity : ComponentActivity() {
             toast("比例参数异常")
             return
         }
-        saveApp(pkg, ratioLabel, mode, clean)
+        saveApp(pkg, ratioLabel, mode, clean, record)
         thread {
-            val monitorArg = if (monitorEnabled) "1" else "0"
+            val monitorArg = if (record) "1" else "0"
             val modeArg = if (mode == GLOBAL_MODE) "-" else mode
             val cleanCmd = if (clean) "$CLEAN_MM_CMD; " else ""
             val ok = runRoot(cleanCmd + "sh $MODULE_ACTION $pkg $ratioArg $monitorArg $modeArg")

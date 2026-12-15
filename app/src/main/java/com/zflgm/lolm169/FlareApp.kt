@@ -102,14 +102,15 @@ internal fun FlareApp(
     ratios: Map<String, String>,
     modes: Map<String, String>,
     cleanMm: Map<String, Boolean>,
-    monitorEnabled: Boolean,
+    records: Map<String, Boolean>,
+    defaultRecord: Boolean,
     defaultMode: String,
     pendingRestore: PendingRestore?,
-    onToggleMonitor: () -> Unit,
+    onToggleDefaultRecord: () -> Unit,
     onToggleStyle: () -> Unit,
     onAdd: () -> Unit,
-    onSaveApp: (String, String, String, Boolean) -> Unit,
-    onLaunch: (String, String, String, Boolean) -> Unit,
+    onSaveApp: (String, String, String, Boolean, Boolean) -> Unit,
+    onLaunch: (String, String, String, Boolean, Boolean) -> Unit,
     onRemove: (String) -> Unit,
     onDefaultModeChange: (String) -> Unit,
     onUndoRestore: (PendingRestore) -> Unit,
@@ -155,9 +156,9 @@ internal fun FlareApp(
                     onDismissRestore = onDismissRestore
                 )
                 FlareSection.Settings -> SettingsPage(
-                    monitorEnabled = monitorEnabled,
+                    defaultRecord = defaultRecord,
                     defaultMode = defaultMode,
-                    onToggleMonitor = onToggleMonitor,
+                    onToggleDefaultRecord = onToggleDefaultRecord,
                     onDefaultModeChange = onDefaultModeChange,
                     onCleanWechat = onCleanWechat,
                     onRestore = onRestore
@@ -173,14 +174,14 @@ internal fun FlareApp(
             ratioLabel = ratios[pkg] ?: DEFAULT_RATIO.label,
             mode = modes[pkg] ?: GLOBAL_MODE,
             cleanWechat = cleanMm[pkg] ?: true,
-            monitorEnabled = monitorEnabled,
+            record = records[pkg] ?: defaultRecord,
             defaultMode = defaultMode,
-            onLaunch = { ratio, mode, clean ->
+            onLaunch = { ratio, mode, clean, record ->
                 consolePkg = null
-                onLaunch(pkg, ratio, mode, clean)
+                onLaunch(pkg, ratio, mode, clean, record)
             },
-            onDismiss = { ratio, mode, clean ->
-                onSaveApp(pkg, ratio, mode, clean)
+            onDismiss = { ratio, mode, clean, record ->
+                onSaveApp(pkg, ratio, mode, clean, record)
                 consolePkg = null
             },
             onRemove = {
@@ -704,9 +705,9 @@ private fun MiniBadge(label: String, color: Color) {
 
 @Composable
 private fun SettingsPage(
-    monitorEnabled: Boolean,
+    defaultRecord: Boolean,
     defaultMode: String,
-    onToggleMonitor: () -> Unit,
+    onToggleDefaultRecord: () -> Unit,
     onDefaultModeChange: (String) -> Unit,
     onCleanWechat: () -> Unit,
     onRestore: () -> Unit
@@ -721,10 +722,10 @@ private fun SettingsPage(
         PageHeader("设置", "启动、清理与恢复")
         SettingsCard {
             SettingSwitchRow(
-                title = "性能记录",
-                subtitle = "启动游戏时采样 FPS/CPU/GPU/温度，生成战报",
-                checked = monitorEnabled,
-                onCheckedChange = { onToggleMonitor() }
+                title = "新游戏默认记录",
+                subtitle = "新添加的游戏默认开启性能记录；已有游戏在启动控制台单独设置",
+                checked = defaultRecord,
+                onCheckedChange = { onToggleDefaultRecord() }
             )
         }
         SettingsCard {
@@ -812,10 +813,10 @@ private fun LaunchConsole(
     ratioLabel: String,
     mode: String,
     cleanWechat: Boolean,
-    monitorEnabled: Boolean,
+    record: Boolean,
     defaultMode: String,
-    onLaunch: (String, String, Boolean) -> Unit,
-    onDismiss: (String, String, Boolean) -> Unit,
+    onLaunch: (String, String, Boolean, Boolean) -> Unit,
+    onDismiss: (String, String, Boolean, Boolean) -> Unit,
     onRemove: () -> Unit
 ) {
     val context = LocalContext.current
@@ -824,11 +825,12 @@ private fun LaunchConsole(
     var ratio by rememberSaveable(pkg) { mutableStateOf(ratioLabel) }
     var selectedMode by rememberSaveable(pkg) { mutableStateOf(mode) }
     var clean by rememberSaveable(pkg) { mutableStateOf(cleanWechat) }
+    var recordEnabled by rememberSaveable(pkg) { mutableStateOf(record) }
 
-    BackHandler { onDismiss(ratio, selectedMode, clean) }
+    BackHandler { onDismiss(ratio, selectedMode, clean, recordEnabled) }
 
     Dialog(
-        onDismissRequest = { onDismiss(ratio, selectedMode, clean) },
+        onDismissRequest = { onDismiss(ratio, selectedMode, clean, recordEnabled) },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Column(
@@ -854,7 +856,7 @@ private fun LaunchConsole(
                     )
                 }
                 Button(
-                    onClick = { onLaunch(ratio, selectedMode, clean) },
+                    onClick = { onLaunch(ratio, selectedMode, clean, recordEnabled) },
                     modifier = Modifier.height(44.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = FlareAccent, contentColor = Color(0xFF04101F))
@@ -864,7 +866,7 @@ private fun LaunchConsole(
                     Text("启动游戏", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(6.dp))
-                IconButton(onClick = { onDismiss(ratio, selectedMode, clean) }) {
+                IconButton(onClick = { onDismiss(ratio, selectedMode, clean, recordEnabled) }) {
                     Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = FlareDim)
                 }
             }
@@ -886,6 +888,7 @@ private fun LaunchConsole(
                             ratioLabel = ratio,
                             selectedMode = selectedMode,
                             defaultMode = defaultMode,
+                            record = recordEnabled,
                             fillHeight = false,
                             onRemove = onRemove,
                             modifier = Modifier.fillMaxWidth()
@@ -894,12 +897,13 @@ private fun LaunchConsole(
                             ratio = ratio,
                             selectedMode = selectedMode,
                             clean = clean,
-                            monitorEnabled = monitorEnabled,
+                            record = recordEnabled,
                             defaultMode = defaultMode,
                             scrollable = false,
                             onRatio = { ratio = it },
                             onMode = { selectedMode = it },
                             onClean = { clean = it },
+                            onRecord = { recordEnabled = it },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -915,6 +919,7 @@ private fun LaunchConsole(
                             ratioLabel = ratio,
                             selectedMode = selectedMode,
                             defaultMode = defaultMode,
+                            record = recordEnabled,
                             fillHeight = true,
                             onRemove = onRemove,
                             modifier = Modifier.weight(0.36f).fillMaxHeight()
@@ -923,12 +928,13 @@ private fun LaunchConsole(
                             ratio = ratio,
                             selectedMode = selectedMode,
                             clean = clean,
-                            monitorEnabled = monitorEnabled,
+                            record = recordEnabled,
                             defaultMode = defaultMode,
                             scrollable = true,
                             onRatio = { ratio = it },
                             onMode = { selectedMode = it },
                             onClean = { clean = it },
+                            onRecord = { recordEnabled = it },
                             modifier = Modifier.weight(0.64f).fillMaxHeight()
                         )
                     }
@@ -946,6 +952,7 @@ private fun ConsoleHero(
     ratioLabel: String,
     selectedMode: String,
     defaultMode: String,
+    record: Boolean,
     fillHeight: Boolean,
     onRemove: () -> Unit,
     modifier: Modifier
@@ -983,6 +990,7 @@ private fun ConsoleHero(
         ConsoleSummaryRow("显示比例", ratioLabel)
         ConsoleSummaryRow("性能模式", if (selectedMode == GLOBAL_MODE) "跟随全局" else UperfStore.labelOf(selectedMode))
         ConsoleSummaryRow("退出恢复", UperfStore.labelOf(defaultMode))
+        ConsoleSummaryRow("记录战报", if (record) "开启" else "关闭")
         if (fillHeight) {
             Spacer(Modifier.weight(1f))
         } else {
@@ -1012,12 +1020,13 @@ private fun ConsoleSettings(
     ratio: String,
     selectedMode: String,
     clean: Boolean,
-    monitorEnabled: Boolean,
+    record: Boolean,
     defaultMode: String,
     scrollable: Boolean,
     onRatio: (String) -> Unit,
     onMode: (String) -> Unit,
     onClean: (Boolean) -> Unit,
+    onRecord: (Boolean) -> Unit,
     modifier: Modifier
 ) {
     Column(
@@ -1055,13 +1064,10 @@ private fun ConsoleSettings(
         SectionTitle("启动选项")
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("性能记录", color = FlareText, fontSize = 13.sp)
-                Text(
-                    if (monitorEnabled) "已开启（全局）" else "未开启（在设置中开启）",
-                    color = FlareDim,
-                    fontSize = 11.sp
-                )
+                Text("记录本局性能", color = FlareText, fontSize = 13.sp)
+                Text("生成战报；仅影响这个游戏", color = FlareDim, fontSize = 11.sp)
             }
+            Switch(checked = record, onCheckedChange = onRecord, colors = SwitchDefaults.colors(checkedTrackColor = FlareAccent))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(FlareLine))
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

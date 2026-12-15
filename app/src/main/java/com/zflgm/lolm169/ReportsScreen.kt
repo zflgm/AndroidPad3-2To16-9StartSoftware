@@ -217,7 +217,7 @@ private fun EmptyReports(modifier: Modifier) {
         Text("还没有性能记录", color = TextMain, fontSize = 16.sp)
         Spacer(Modifier.height(8.dp))
         Text(
-            "打开首页顶栏的「性能记录」开关，\n启动游戏玩一局，退出后这里就会生成战报。",
+            "在游戏的启动控制台打开「记录本局性能」，\n启动游戏玩一局，退出后这里就会生成战报。",
             color = TextDim,
             fontSize = 12.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
