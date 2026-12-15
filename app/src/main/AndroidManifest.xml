@@ -12,7 +12,7 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="Flare"
+        android:label="Flare 性能调度器"
         android:supportsRtl="true"
         android:theme="@style/Theme.Lolm169">
 
