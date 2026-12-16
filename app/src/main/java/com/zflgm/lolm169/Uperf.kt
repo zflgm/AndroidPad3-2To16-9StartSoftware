@@ -104,6 +104,18 @@ object UperfStore {
         return load().mode == option.value
     }
 
+    /**
+     * 手机端用：只调用 Uperf 作者的入口脚本切全局模式，
+     * 不改写 perapp_powermode.txt，按应用规则完全交给模块自己管理。
+     */
+    fun applyGlobalMode(mode: String): Boolean {
+        val option = modes.firstOrNull { it.value == mode } ?: return false
+        if (!load().available) return false
+        if (!runRoot("sh $ENTRY_SCRIPT ${option.action}")) return false
+        Thread.sleep(250)
+        return load().mode == option.value
+    }
+
     fun restorePerapp(): Boolean {
         val state = load()
         if (!state.perappBackedUp) return false

@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -122,6 +123,11 @@ class MainActivity : ComponentActivity() {
         cleanMm = apps.associateWith { pkg -> prefs.getBoolean(CLEAN_MM_KEY + pkg, true) }
         records = apps.associateWith { pkg -> prefs.getBoolean(RECORD_KEY + pkg, defaultRecord) }
 
+        if (BuildConfig.PHONE) {
+            setContent { PhoneRoot() }
+            return
+        }
+
         thread {
             UperfStore.saveDefaultMode(defaultMode)
             pendingRestore = UperfStore.pendingRestore()
@@ -139,27 +145,7 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            MaterialTheme(
-                colorScheme = if (dark) {
-                    darkColorScheme(
-                        primary = DarkFlarePalette.accent,
-                        background = DarkFlarePalette.bg,
-                        surface = DarkFlarePalette.card,
-                        onPrimary = DarkFlarePalette.onAccent,
-                        onBackground = DarkFlarePalette.text,
-                        onSurface = DarkFlarePalette.text
-                    )
-                } else {
-                    lightColorScheme(
-                        primary = LightFlarePalette.accent,
-                        background = LightFlarePalette.bg,
-                        surface = LightFlarePalette.card,
-                        onPrimary = LightFlarePalette.onAccent,
-                        onBackground = LightFlarePalette.text,
-                        onSurface = LightFlarePalette.text
-                    )
-                }
-            ) {
+            FlareMaterialScheme(dark) {
                 FlareTheme(dark) {
                 FlareApp(
                     apps = apps,
@@ -221,6 +207,49 @@ class MainActivity : ComponentActivity() {
                     onRestore = ::restoreDisplay
                 )
                 }
+            }
+        }
+    }
+
+    /** 手机端：只保留调度、游戏、战报 */
+    @Composable
+    private fun PhoneRoot() {
+        val dark = when (appearance) {
+            "light" -> false
+            "system" -> isSystemInDarkTheme()
+            else -> true
+        }
+        LaunchedEffect(dark) {
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+        FlareMaterialScheme(dark) {
+            FlareTheme(dark) {
+                PhoneApp(
+                    apps = apps,
+                    appearance = appearance,
+                    onAppearanceChange = { value ->
+                        appearance = value
+                        prefs.edit().putString(APPEARANCE_KEY, value).apply()
+                    },
+                    onAdd = {
+                        pickApp.launch(
+                            Intent(Intent.ACTION_PICK_ACTIVITY).putExtra(
+                                Intent.EXTRA_INTENT,
+                                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                            )
+                        )
+                    },
+                    onRemove = ::removeApp,
+                    onLaunch = { pkg ->
+                        thread {
+                            val ok = PhoneSessions.launch(this, pkg)
+                            if (!ok) toast("启动失败，请检查 root 权限")
+                        }
+                    }
+                )
             }
         }
     }
@@ -324,6 +353,32 @@ class MainActivity : ComponentActivity() {
             android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
+}
+
+@Composable
+private fun FlareMaterialScheme(dark: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = if (dark) {
+            darkColorScheme(
+                primary = DarkFlarePalette.accent,
+                background = DarkFlarePalette.bg,
+                surface = DarkFlarePalette.card,
+                onPrimary = DarkFlarePalette.onAccent,
+                onBackground = DarkFlarePalette.text,
+                onSurface = DarkFlarePalette.text
+            )
+        } else {
+            lightColorScheme(
+                primary = LightFlarePalette.accent,
+                background = LightFlarePalette.bg,
+                surface = LightFlarePalette.card,
+                onPrimary = LightFlarePalette.onAccent,
+                onBackground = LightFlarePalette.text,
+                onSurface = LightFlarePalette.text
+            )
+        },
+        content = content
+    )
 }
 
 @androidx.compose.runtime.Composable

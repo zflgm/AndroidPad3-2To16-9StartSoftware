@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// -Pphone=true 生成手机端版本：只保留调度、游戏、战报，不做分辨率改写
+val phoneBuild = (project.findProperty("phone") as String?)?.toBoolean() ?: false
+
 android {
     namespace = "com.zflgm.lolm169"
     compileSdk = 37
@@ -11,8 +14,9 @@ android {
         applicationId = "com.zflgm.lolm169"
         minSdk = 26
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.6.7"
+        versionCode = if (phoneBuild) 16 else 15
+        versionName = if (phoneBuild) "1.7.0-phone" else "1.6.7"
+        buildConfigField("boolean", "PHONE", phoneBuild.toString())
     }
 
     buildTypes {
@@ -28,6 +32,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
