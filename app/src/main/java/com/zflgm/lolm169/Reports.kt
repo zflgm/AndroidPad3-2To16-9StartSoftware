@@ -44,10 +44,11 @@ data class SessionDetail(
     val c7Ghz: List<Float>,
     val c7MaxGhz: List<Float>,
     val gpuBusy: List<Float>,
-    val tempC: List<Float>
+    val tempC: List<Float>,
+    val rows: List<SampleRow>
 )
 
-private data class Row(
+data class SampleRow(
     val elapsed: Float,
     val fps: Float,
     val framegap: Float,
@@ -111,11 +112,12 @@ object ReportsStore {
             c7Ghz = rows.map { it.c7 / 1_000_000f },
             c7MaxGhz = rows.map { it.c7max / 1_000_000f },
             gpuBusy = rows.map { it.gpuBusy },
-            tempC = rows.map { it.tempMax / 1000f }
+            tempC = rows.map { it.tempMax / 1000f },
+            rows = rows
         )
     }
 
-    private fun loadSession(id: String, window: Pair<Int, Int>? = null): Pair<SessionSummary, List<Row>>? {
+    private fun loadSession(id: String, window: Pair<Int, Int>? = null): Pair<SessionSummary, List<SampleRow>>? {
         val raw = readRoot(
             "cat $SESSIONS_DIR/$id/meta.txt 2>/dev/null; echo '###CUT###'; " +
                 "cat $SESSIONS_DIR/$id/samples.csv 2>/dev/null"
@@ -136,7 +138,7 @@ object ReportsStore {
         val start = meta["start"]?.toLongOrNull() ?: parseIdStart(id) ?: 0L
 
         var end = 0L
-        val rows = ArrayList<Row>()
+        val rows = ArrayList<SampleRow>()
         var firstClock: Long? = null
         var lastClock: Long? = null
         var dayOffset = 0L
@@ -168,7 +170,7 @@ object ReportsStore {
             }
             index++
             rows.add(
-                Row(
+                SampleRow(
                     elapsed = elapsed,
                     fps = t[1].toFloatOrNull() ?: 0f,
                     framegap = t[2].toFloatOrNull() ?: 0f,
@@ -197,6 +199,51 @@ object ReportsStore {
                 winEnd = we
             }
         }
+        val duration = if (end > start) (end - start).toInt() else rows.size * 2
+        val summary = buildSummary(
+            id = id,
+            pkg = pkg,
+            startEpoch = start,
+            durationSec = duration,
+            rows = rows,
+            monitor = meta["monitor"] == "1",
+            lock = meta["lock"] == "1",
+            winStart = winStart,
+            winEnd = winEnd
+        )
+        return summary to rows
+    }
+
+    /** 用已经加载到内存的采样行，按任意区间重算统计；拖动滑杆时不再读 root */
+    fun summarizeWindow(d: SessionDetail, startSec: Int, endSec: Int): SessionSummary {
+        val span = d.summary.spanSec.coerceAtLeast(1)
+        val ws = startSec.coerceIn(0, span)
+        val we = endSec.coerceIn(ws, span)
+        return buildSummary(
+            id = d.summary.id,
+            pkg = d.summary.pkg,
+            startEpoch = d.summary.startEpoch,
+            durationSec = d.summary.durationSec,
+            rows = d.rows,
+            monitor = d.summary.monitor,
+            lock = d.summary.lock,
+            winStart = ws.toFloat(),
+            winEnd = we.toFloat()
+        )
+    }
+
+    private fun buildSummary(
+        id: String,
+        pkg: String,
+        startEpoch: Long,
+        durationSec: Int,
+        rows: List<SampleRow>,
+        monitor: Boolean,
+        lock: Boolean,
+        winStart: Float,
+        winEnd: Float
+    ): SessionSummary {
+        val span = rows.last().elapsed.takeIf { it > 0f } ?: (rows.size * 2f)
         var windowRows = rows.filter { it.elapsed >= winStart && it.elapsed <= winEnd }
         if (windowRows.isEmpty()) windowRows = rows
 
@@ -224,13 +271,12 @@ object ReportsStore {
         else steadyRows.map { it.tempMax }.average().toFloat()
         // 峰值取整局（含被剔除的头部），开局未发热时最容易摸到游戏帧率上限，用于推断目标帧档位
         val maxFps = (rows.maxOfOrNull { it.fps } ?: 0f).roundToInt()
-        val duration = if (end > start) (end - start).toInt() else rows.size * 2
 
-        val summary = SessionSummary(
+        return SessionSummary(
             id = id,
             pkg = pkg,
-            startEpoch = start,
-            durationSec = duration,
+            startEpoch = startEpoch,
+            durationSec = durationSec,
             sampleCount = rows.size,
             avgFps = avgFps,
             low1Pct = low1Pct,
@@ -244,10 +290,9 @@ object ReportsStore {
             spanSec = span.roundToInt(),
             winStartSec = winStart.roundToInt(),
             winEndSec = winEnd.roundToInt(),
-            monitor = meta["monitor"] == "1",
-            lock = meta["lock"] == "1"
+            monitor = monitor,
+            lock = lock
         )
-        return summary to rows
     }
 
     /** 自动有效段，供界面展示和“恢复自动”使用 */

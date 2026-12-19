@@ -14,8 +14,8 @@ android {
         applicationId = "com.zflgm.lolm169"
         minSdk = 26
         targetSdk = 37
-        versionCode = if (phoneBuild) 17 else 16
-        versionName = if (phoneBuild) "1.7.1-phone" else "1.6.8"
+        versionCode = if (phoneBuild) 18 else 17
+        versionName = if (phoneBuild) "1.7.2-phone" else "1.6.9"
         buildConfigField("boolean", "PHONE", phoneBuild.toString())
     }
 

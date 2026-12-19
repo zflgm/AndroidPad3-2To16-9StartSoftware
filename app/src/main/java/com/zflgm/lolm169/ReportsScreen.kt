@@ -3,10 +3,7 @@ package com.zflgm.lolm169
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +29,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,7 +92,6 @@ fun ReportsScreen(onBack: () -> Unit) {
     var detailId by remember { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<SessionDetail?>(null) }
     var detailFailed by remember { mutableStateOf(false) }
-    var windowSel by remember(detailId) { mutableStateOf<Pair<Int, Int>?>(null) }
     var pendingDelete by remember { mutableStateOf<SessionSummary?>(null) }
     var deleting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -105,18 +103,14 @@ fun ReportsScreen(onBack: () -> Unit) {
         loading = false
     }
 
-    LaunchedEffect(detailId, windowSel) {
+    LaunchedEffect(detailId) {
         val id = detailId
         if (id == null) {
             detail = null
             detailFailed = false
             return@LaunchedEffect
         }
-        val sel = windowSel
-        detail = withContext(Dispatchers.IO) {
-            if (sel == null) ReportsStore.loadDetail(id)
-            else ReportsStore.loadDetail(id, sel.first, sel.second)
-        }
+        detail = withContext(Dispatchers.IO) { ReportsStore.loadDetail(id) }
         detailFailed = detail == null
     }
 
@@ -200,12 +194,7 @@ fun ReportsScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             val d = detail
             when {
-                d != null -> DetailContent(
-                    d = d,
-                    windowSel = windowSel,
-                    onWindowSelect = { windowSel = it },
-                    modifier = Modifier.fillMaxSize()
-                )
+                d != null -> DetailContent(d, Modifier.fillMaxSize())
                 detailFailed -> ErrorBox(Modifier.fillMaxSize(), "返回列表") { detailId = null }
                 else -> LoadingBox(Modifier.fillMaxSize())
             }
@@ -474,14 +463,18 @@ private fun ScoreBar(label: String, value: Int, color: Color) {
 }
 
 @Composable
-private fun DetailContent(
-    d: SessionDetail,
-    windowSel: Pair<Int, Int>?,
-    onWindowSelect: (Pair<Int, Int>?) -> Unit,
-    modifier: Modifier
-) {
+private fun DetailContent(d: SessionDetail, modifier: Modifier) {
     val context = LocalContext.current
-    val s = d.summary
+    val base = d.summary
+    val auto = remember(base.spanSec) { ReportsStore.autoWindow(base.spanSec) }
+    var range by remember(base.id) {
+        mutableStateOf(auto.first.toFloat()..auto.second.toFloat())
+    }
+    val manual = range.start.roundToInt() != auto.first || range.endInclusive.roundToInt() != auto.second
+    val s = remember(base.id, range) {
+        if (!manual) base
+        else ReportsStore.summarizeWindow(d, range.start.roundToInt(), range.endInclusive.roundToInt())
+    }
     val appLabel = remember(s.pkg) { labelOf(context, s.pkg) }
     val maxFps = (d.fps.maxOrNull() ?: 0f).roundToInt()
     val maxC7 = d.c7MaxGhz.maxOrNull() ?: 0f
@@ -517,7 +510,7 @@ private fun DetailContent(
                     Spacer(Modifier.height(3.dp))
                     Text("${s.timeText} · ${s.durationText} · ${s.sampleCount} 个采样点", color = TextDim, fontSize = 11.sp)
                     Spacer(Modifier.height(2.dp))
-                    Text(windowText(s, windowSel != null), color = TextDim, fontSize = 10.sp)
+                    Text(windowText(s, manual), color = TextDim, fontSize = 10.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (s.monitor) Tag("监控", Accent)
@@ -526,10 +519,19 @@ private fun DetailContent(
             }
         }
         item {
-            WindowPickerCard(
-                spanSec = s.spanSec,
-                selection = windowSel,
-                onSelect = onWindowSelect
+            WindowSliderCard(
+                spanSec = base.spanSec,
+                auto = auto,
+                range = range,
+                manual = manual,
+                onRangeChange = { r ->
+                    val spanF = base.spanSec.toFloat().coerceAtLeast(1f)
+                    val start = r.start.coerceIn(0f, (spanF - 10f).coerceAtLeast(0f))
+                    val end = r.endInclusive.coerceIn((start + 10f).coerceAtMost(spanF), spanF)
+                    range = start..end
+                },
+                onAuto = { range = auto.first.toFloat()..auto.second.toFloat() },
+                onFull = { range = 0f..base.spanSec.toFloat() }
             )
         }
         item { ScoreCard(scoreOf(s), targetFpsOf(s)) }
@@ -608,35 +610,30 @@ private fun DetailContent(
 }
 
 @Composable
-private fun WindowPickerCard(
+private fun WindowSliderCard(
     spanSec: Int,
-    selection: Pair<Int, Int>?,
-    onSelect: (Pair<Int, Int>?) -> Unit
+    auto: Pair<Int, Int>,
+    range: ClosedFloatingPointRange<Float>,
+    manual: Boolean,
+    onRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    onAuto: () -> Unit,
+    onFull: () -> Unit
 ) {
-    val auto = remember(spanSec) { ReportsStore.autoWindow(spanSec) }
-    val segments = remember(spanSec) {
-        val list = ArrayList<Pair<Int, Int>>()
-        if (spanSec > 300) {
-            var start = 0
-            while (start < spanSec) {
-                val end = (start + 300).coerceAtMost(spanSec)
-                if (end - start >= 60) list.add(start to end)
-                start = end
-            }
-        }
-        list
-    }
+    val spanF = spanSec.toFloat().coerceAtLeast(1f)
+    val startSec = range.start.roundToInt().coerceIn(0, spanSec)
+    val endSec = range.endInclusive.roundToInt().coerceIn(startSec, spanSec)
+    val full = startSec <= 0 && endSec >= spanSec
     val label = when {
-        selection == null -> "自动 ${clockText(auto.first)}–${clockText(auto.second)}"
-        selection.first == 0 && selection.second >= spanSec -> "全程"
-        else -> "${clockText(selection.first)}–${clockText(selection.second)} · 有效 ${clockText(selection.second - selection.first)}"
+        !manual -> "自动 ${clockText(auto.first)}–${clockText(auto.second)}"
+        full -> "全程"
+        else -> "${clockText(startSec)}–${clockText(endSec)} · 有效 ${clockText(endSec - startSec)}"
     }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(CardColor)
-            .padding(14.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("统计区间", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -646,45 +643,44 @@ private fun WindowPickerCard(
                 color = TextDim,
                 fontSize = 11.sp,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            WindowChip("自动", selection == null) { onSelect(null) }
-            WindowChip("全程", selection == (0 to spanSec)) { onSelect(0 to spanSec) }
-            segments.forEach { range ->
-                WindowChip(
-                    text = "${clockText(range.first)}–${clockText(range.second)}",
-                    selected = selection == range
-                ) { onSelect(range) }
+            TextButton(
+                onClick = onAuto,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.height(30.dp)
+            ) {
+                Text("自动", color = if (!manual) Accent else TextDim, fontSize = 11.sp)
+            }
+            TextButton(
+                onClick = onFull,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.height(30.dp)
+            ) {
+                Text("全程", color = if (full) Accent else TextDim, fontSize = 11.sp)
             }
         }
-        Spacer(Modifier.height(8.dp))
+        RangeSlider(
+            value = range,
+            onValueChange = onRangeChange,
+            valueRange = 0f..spanF,
+            colors = SliderDefaults.colors(
+                thumbColor = Accent,
+                activeTrackColor = Accent,
+                inactiveTrackColor = GridColor
+            )
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(clockText(0), color = Muted, fontSize = 9.sp, modifier = Modifier.weight(1f))
+            Text(clockText(spanSec), color = Muted, fontSize = 9.sp)
+        }
+        Spacer(Modifier.height(4.dp))
         Text(
-            "切换后，评分、统计和图表阴影会按所选时间段重新计算",
+            "拖动两端摇杆调整统计区间，评分、统计与图表阴影实时跟随",
             color = Muted,
             fontSize = 10.sp
         )
-    }
-}
-
-@Composable
-private fun WindowChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) Accent.copy(alpha = 0.16f) else Color.Transparent)
-            .border(1.dp, if (selected) Accent else GridColor, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    ) {
-        Text(text, color = if (selected) Accent else TextDim, fontSize = 11.sp)
     }
 }
 
