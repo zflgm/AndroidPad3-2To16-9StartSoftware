@@ -518,22 +518,6 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
                 }
             }
         }
-        item {
-            WindowSliderCard(
-                spanSec = base.spanSec,
-                auto = auto,
-                range = range,
-                manual = manual,
-                onRangeChange = { r ->
-                    val spanF = base.spanSec.toFloat().coerceAtLeast(1f)
-                    val start = r.start.coerceIn(0f, (spanF - 10f).coerceAtLeast(0f))
-                    val end = r.endInclusive.coerceIn((start + 10f).coerceAtMost(spanF), spanF)
-                    range = start..end
-                },
-                onAuto = { range = auto.first.toFloat()..auto.second.toFloat() },
-                onFull = { range = 0f..base.spanSec.toFloat() }
-            )
-        }
         item { ScoreCard(scoreOf(s), targetFpsOf(s)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -557,7 +541,23 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
                 elapsed = d.elapsedSec,
                 spanSec = span,
                 windowStart = winStart,
-                windowEnd = winEnd
+                windowEnd = winEnd,
+                footer = {
+                    FpsRangeFooter(
+                        spanSec = base.spanSec,
+                        auto = auto,
+                        range = range,
+                        manual = manual,
+                        onRangeChange = { r ->
+                            val spanF = base.spanSec.toFloat().coerceAtLeast(1f)
+                            val start = r.start.coerceIn(0f, (spanF - 10f).coerceAtLeast(0f))
+                            val end = r.endInclusive.coerceIn((start + 10f).coerceAtMost(spanF), spanF)
+                            range = start..end
+                        },
+                        onAuto = { range = auto.first.toFloat()..auto.second.toFloat() },
+                        onFull = { range = 0f..base.spanSec.toFloat() }
+                    )
+                }
             )
         }
         item {
@@ -610,7 +610,7 @@ private fun DetailContent(d: SessionDetail, modifier: Modifier) {
 }
 
 @Composable
-private fun WindowSliderCard(
+private fun FpsRangeFooter(
     spanSec: Int,
     auto: Pair<Int, Int>,
     range: ClosedFloatingPointRange<Float>,
@@ -628,19 +628,13 @@ private fun WindowSliderCard(
         full -> "全程"
         else -> "${clockText(startSec)}–${clockText(endSec)} · 有效 ${clockText(endSec - startSec)}"
     }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardColor)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("统计区间", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("统计区间", color = TextDim, fontSize = 11.sp)
             Spacer(Modifier.width(8.dp))
             Text(
                 label,
-                color = TextDim,
+                color = if (manual) Accent else TextDim,
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -677,7 +671,7 @@ private fun WindowSliderCard(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "拖动两端摇杆调整统计区间，评分、统计与图表阴影实时跟随",
+            "拖动摇杆选择区间，评分、统计与图表阴影实时更新",
             color = Muted,
             fontSize = 10.sp
         )
@@ -694,7 +688,8 @@ private fun ChartCard(
     windowStart: Float,
     windowEnd: Float,
     fixedMax: Float? = null,
-    yDecimals: Int = 0
+    yDecimals: Int = 0,
+    footer: (@Composable () -> Unit)? = null
 ) {
     val measurer = rememberTextMeasurer()
     Column(
@@ -818,6 +813,7 @@ private fun ChartCard(
                 }
             }
         }
+        footer?.invoke()
     }
 }
 
