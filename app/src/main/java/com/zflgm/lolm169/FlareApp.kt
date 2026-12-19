@@ -555,7 +555,7 @@ private fun FlareNavRail(
         }
         Spacer(Modifier.weight(1f))
         Text("Uperf Game Turbo", color = FlareDim, fontSize = 10.sp)
-        Text("Flare 1.6.7", color = FlareFaint, fontSize = 10.sp)
+        Text("Flare 1.6.8", color = FlareFaint, fontSize = 10.sp)
     }
 }
 
@@ -1383,7 +1383,7 @@ private fun SettingsPage(
             Column(Modifier.padding(16.dp)) {
                 Text("关于", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                Text("Flare 性能调度器 1.6.7", color = FlareDim, fontSize = 12.sp)
+                Text("Flare 性能调度器 1.6.8", color = FlareDim, fontSize = 12.sp)
                 Text("模块：lolm_169_auto · Uperf Game Turbo", color = FlareDim, fontSize = 11.sp)
             }
         }

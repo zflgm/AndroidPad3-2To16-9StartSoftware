@@ -100,9 +100,10 @@ object ReportsStore {
         return ids.mapNotNull { id -> loadSession(id)?.first }
     }
 
-    fun loadDetail(id: String): SessionDetail? {
+    fun loadDetail(id: String, windowStart: Int? = null, windowEnd: Int? = null): SessionDetail? {
         if (!id.matches(Regex("^[A-Za-z0-9_.]+$"))) return null
-        val (summary, rows) = loadSession(id) ?: return null
+        val window = if (windowStart != null && windowEnd != null) windowStart to windowEnd else null
+        val (summary, rows) = loadSession(id, window) ?: return null
         return SessionDetail(
             summary = summary,
             elapsedSec = rows.map { it.elapsed },
@@ -114,7 +115,7 @@ object ReportsStore {
         )
     }
 
-    private fun loadSession(id: String): Pair<SessionSummary, List<Row>>? {
+    private fun loadSession(id: String, window: Pair<Int, Int>? = null): Pair<SessionSummary, List<Row>>? {
         val raw = readRoot(
             "cat $SESSIONS_DIR/$id/meta.txt 2>/dev/null; echo '###CUT###'; " +
                 "cat $SESSIONS_DIR/$id/samples.csv 2>/dev/null"
@@ -183,7 +184,19 @@ object ReportsStore {
         if (rows.isEmpty()) return null
 
         val span = rows.last().elapsed.takeIf { it > 0f } ?: (rows.size * 2f)
-        val (winStart, winEnd) = effectiveWindow(span)
+        val (autoStart, autoEnd) = effectiveWindow(span)
+        var winStart = autoStart
+        var winEnd = autoEnd
+        if (window != null) {
+            val limit = span.roundToInt()
+            val ws = window.first.coerceIn(0, limit).toFloat()
+            val we = window.second.coerceIn(0, limit).toFloat()
+            // 区间太短（不足 5 秒）没有统计意义，退回自动区间
+            if (we - ws >= 5f) {
+                winStart = ws
+                winEnd = we
+            }
+        }
         var windowRows = rows.filter { it.elapsed >= winStart && it.elapsed <= winEnd }
         if (windowRows.isEmpty()) windowRows = rows
 
@@ -235,6 +248,12 @@ object ReportsStore {
             lock = meta["lock"] == "1"
         )
         return summary to rows
+    }
+
+    /** 自动有效段，供界面展示和“恢复自动”使用 */
+    fun autoWindow(spanSec: Int): Pair<Int, Int> {
+        val (start, end) = effectiveWindow(spanSec.toFloat().coerceAtLeast(1f))
+        return start.roundToInt() to end.roundToInt()
     }
 
     /** 剔除开头 3 分钟、结尾 2 分钟；短局按比例收缩，至少保留 60 秒 */
