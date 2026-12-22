@@ -30,6 +30,19 @@ SESSION_ROOT=/data/local/tmp/lolm_sessions
 SIZEFILE=/data/local/tmp/lolm_169_size
 DEFAULT_SIZE=1715x3048
 UPERF_INIT=/data/adb/modules/uperf/script/initsvc.sh
+MODE_FILE=/sdcard/Android/yc/uperf/cur_powermode.txt
+PERAPP_FILE=/sdcard/Android/yc/uperf/perapp_powermode.txt
+
+# Flare 托管模式下同步 perapp 的默认行，避免 Uperf 按旧规则把模式拉回去
+sync_managed_perapp() {
+  [ -f "$PERAPP_FILE" ] || return 0
+  [ "$(head -n 1 "$PERAPP_FILE" 2>/dev/null)" = "# Managed by Flare" ] || return 0
+  {
+    echo "# Managed by Flare"
+    echo "- powersave"
+    echo "* $1"
+  } > "$PERAPP_FILE"
+}
 
 restore_governors() {
   if [ -f "$GOVSTATE" ]; then
@@ -97,6 +110,13 @@ fi
 MODE_GAME=/data/local/tmp/lolm_169_game_mode
 PENDING=/data/local/tmp/lolm_169_pending_restore
 rm -f "$PENDING"
+
+prev_mode=$($CAT "$MODE_FILE" 2>/dev/null | tr -d ' \r\n')
+case "$prev_mode" in
+  powersave|balance|performance|fast|crazy) ;;
+  *) prev_mode=performance ;;
+esac
+
 if [ "$GAMEMODE" != "-" ] && [ "$GAMEMODE" != "global" ] && [ -f /data/powercfg.sh ]; then
   case "$GAMEMODE" in
     powersave|balance|performance|fast) MODE_ACTION="$GAMEMODE" ;;
@@ -105,9 +125,13 @@ if [ "$GAMEMODE" != "-" ] && [ "$GAMEMODE" != "global" ] && [ -f /data/powercfg.
   esac
   if [ -n "$MODE_ACTION" ]; then
     echo "$GAMEMODE" > "$MODE_GAME"
+    sync_managed_perapp "$GAMEMODE"
     $SH /data/powercfg.sh "$MODE_ACTION"
   fi
 fi
+
+# “跟随全局”启动也要记录启动前模式，退出时同样执行“游戏退出后恢复”
+[ -f "$MODE_GAME" ] || echo "$prev_mode" > "$MODE_GAME"
 
 # 会话采样
 if [ "$MONITOR" = "1" ]; then

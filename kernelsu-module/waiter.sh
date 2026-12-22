@@ -46,9 +46,25 @@ start_uperf_if_needed() {
   fi
 }
 
+PERAPP_FILE=/sdcard/Android/yc/uperf/perapp_powermode.txt
+
+# Flare 托管模式下同步 perapp 的默认行，避免 Uperf 按旧规则把模式拉回去
+sync_managed_perapp() {
+  [ -f "$PERAPP_FILE" ] || return 0
+  [ "$(head -n 1 "$PERAPP_FILE" 2>/dev/null)" = "# Managed by Flare" ] || return 0
+  {
+    echo "# Managed by Flare"
+    echo "- powersave"
+    echo "* $1"
+  } > "$PERAPP_FILE"
+}
+
 restore_mode() {
-  [ -f "$MODE_GAME" ] || return 0
-  game_mode=$($CAT "$MODE_GAME" | $TR -d ' \r\n')
+  # 不要求启动时指定了独立游戏模式：跟随全局启动同样执行退出恢复
+  game_mode=global
+  if [ -f "$MODE_GAME" ]; then
+    game_mode=$($CAT "$MODE_GAME" | $TR -d ' \r\n')
+  fi
   default_mode=performance
   if [ -f "$DEFAULT_MODE" ]; then
     default_mode=$($CAT "$DEFAULT_MODE" | $TR -d ' \r\n')
@@ -61,13 +77,20 @@ restore_mode() {
     crazy) mode_action=pedestal ;;
     *) mode_action=$default_mode ;;
   esac
+  sync_managed_perapp "$default_mode"
   if [ -f /data/powercfg.sh ]; then
     $SH /data/powercfg.sh "$mode_action"
   fi
-  {
-    echo "game_mode=$game_mode"
-    echo "restored_to=$default_mode"
-  } > "$PENDING"
+  case "$game_mode" in
+    powersave|balance|performance|fast|crazy)
+      if [ "$game_mode" != "$default_mode" ]; then
+        {
+          echo "game_mode=$game_mode"
+          echo "restored_to=$default_mode"
+        } > "$PENDING"
+      fi
+      ;;
+  esac
   rm -f "$MODE_GAME"
   echo "$($DATE) waiter: mode $game_mode -> $default_mode" >> "$LOG"
 }
