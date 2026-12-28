@@ -383,6 +383,7 @@ internal fun FlareApp(
     defaultMode: String,
     appearance: String,
     pendingRestore: PendingRestore?,
+    refreshTick: Int,
     onToggleDefaultRecord: () -> Unit,
     onToggleStyle: () -> Unit,
     onAdd: () -> Unit,
@@ -401,6 +402,10 @@ internal fun FlareApp(
     var consolePkg by rememberSaveable { mutableStateOf<String?>(null) }
     var consoleRect by remember { mutableStateOf<Rect?>(null) }
     val isDark = LocalFlarePalette.current.isDark
+    var schedulerAvailable by remember { mutableStateOf(UperfStore.isModuleAvailable()) }
+    LaunchedEffect(refreshTick, section) {
+        schedulerAvailable = withContext(Dispatchers.IO) { UperfStore.load().available }
+    }
 
     Box(
         Modifier
@@ -440,6 +445,7 @@ internal fun FlareApp(
                         FlareSection.Scheduler -> SchedulerPage(
                             defaultMode = defaultMode,
                             pendingRestore = pendingRestore,
+                            refreshTick = refreshTick,
                             onDefaultModeChange = onDefaultModeChange,
                             onUndoRestore = onUndoRestore,
                             onDismissRestore = onDismissRestore
@@ -450,6 +456,7 @@ internal fun FlareApp(
                             ratios = ratios,
                             modes = modes,
                             pendingRestore = pendingRestore,
+                            schedulerAvailable = schedulerAvailable,
                             onToggleStyle = onToggleStyle,
                             onAdd = onAdd,
                             onOpenConsole = { pkg, rect ->
@@ -466,6 +473,7 @@ internal fun FlareApp(
                             defaultRecord = defaultRecord,
                             defaultMode = defaultMode,
                             appearance = appearance,
+                            schedulerAvailable = schedulerAvailable,
                             onToggleDefaultRecord = onToggleDefaultRecord,
                             onDefaultModeChange = onDefaultModeChange,
                             onAppearanceChange = onAppearanceChange,
@@ -487,6 +495,7 @@ internal fun FlareApp(
             cleanWechat = cleanMm[pkg] ?: true,
             record = records[pkg] ?: defaultRecord,
             defaultMode = defaultMode,
+            schedulerAvailable = schedulerAvailable,
             originRect = consoleRect,
             onLaunch = { ratio, mode, clean, record ->
                 consolePkg = null
@@ -555,7 +564,7 @@ private fun FlareNavRail(
         }
         Spacer(Modifier.weight(1f))
         Text("Uperf Game Turbo", color = FlareDim, fontSize = 10.sp)
-        Text("Flare 1.6.11", color = FlareFaint, fontSize = 10.sp)
+        Text("Flare 1.6.12", color = FlareFaint, fontSize = 10.sp)
     }
 }
 
@@ -648,6 +657,7 @@ private fun NavItem(
 private fun SchedulerPage(
     defaultMode: String,
     pendingRestore: PendingRestore?,
+    refreshTick: Int,
     onDefaultModeChange: (String) -> Unit,
     onUndoRestore: (PendingRestore) -> Unit,
     onDismissRestore: () -> Unit
@@ -661,7 +671,7 @@ private fun SchedulerPage(
     var restoreRequest by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    LaunchedEffect(refreshKey, pendingRestore) {
+    LaunchedEffect(refreshKey, pendingRestore, refreshTick) {
         loading = true
         snapshot = withContext(Dispatchers.IO) { UperfStore.load() }
         loading = false
@@ -700,7 +710,14 @@ private fun SchedulerPage(
             .padding(horizontal = 26.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        PageHeader("调度", "全局性能模式与 Uperf 状态")
+        PageHeader(
+            "调度",
+            when {
+                loading -> "读取 Uperf 状态…"
+                !snapshot.available -> "仅分辨率模式（Uperf 模块已禁用）"
+                else -> "全局性能模式与 Uperf 状态"
+            }
+        )
         AnimatedVisibility(
             visible = pendingRestore != null,
             enter = fadeIn(tween(220)) + expandVertically(tween(260, easing = FastOutSlowInEasing)),
@@ -709,6 +726,24 @@ private fun SchedulerPage(
             pendingRestore?.let { PendingRestoreBanner(it, onUndoRestore, onDismissRestore) }
         }
         StatusCard(snapshot, loading, applying)
+        if (!loading && !snapshot.available) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(FlareCard)
+                    .border(BorderStroke(1.dp, FlareLine), RoundedCornerShape(16.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("仅分辨率模式", color = FlareText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "检测到 Uperf 模块未安装或已在 KernelSU 中禁用，启动游戏时只修改分辨率与旋转，不会切换性能调度。",
+                    color = FlareDim,
+                    fontSize = 12.sp
+                )
+            }
+        } else {
         Text("全局模式", color = FlareDim, fontSize = 12.sp)
         val modes = UperfStore.modes
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -764,6 +799,7 @@ private fun SchedulerPage(
             color = FlareDim,
             fontSize = 11.sp
         )
+        }
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -814,7 +850,8 @@ private fun PendingRestoreBanner(
 
 @Composable
 private fun StatusCard(s: SchedulerSnapshot, loading: Boolean, applying: String?) {
-    val visual = modeVisual(if (applying != null) applying else s.mode)
+    val onlyResolution = !loading && !s.available
+    val visual = if (onlyResolution) modeVisual("balance") else modeVisual(if (applying != null) applying else s.mode)
     val statusColor = when {
         !s.available -> FlareDim
         s.running -> FlareGreen
@@ -854,13 +891,18 @@ private fun StatusCard(s: SchedulerSnapshot, loading: Boolean, applying: String?
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                Text("Uperf Game Turbo", color = FlareText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (onlyResolution) "仅分辨率模式" else "Uperf Game Turbo",
+                    color = FlareText,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
                 Spacer(Modifier.weight(1f))
                 Text(
                     when {
                         loading -> "读取中"
                         s.available -> "v${s.version.ifBlank { "?" }}"
-                        else -> "未检测到"
+                        else -> "仅分辨率"
                     },
                     color = FlareDim,
                     fontSize = 11.sp
@@ -872,7 +914,8 @@ private fun StatusCard(s: SchedulerSnapshot, loading: Boolean, applying: String?
                 Spacer(Modifier.width(4.dp))
                 Text(
                     when {
-                        !s.available -> "模块未安装"
+                        onlyResolution -> "Uperf 模块已禁用或未安装"
+                        !s.available -> "读取中"
                         s.running -> "守护进程运行中"
                         else -> "守护进程已暂停"
                     },
@@ -880,20 +923,23 @@ private fun StatusCard(s: SchedulerSnapshot, loading: Boolean, applying: String?
                     fontSize = 12.sp
                 )
                 Spacer(Modifier.weight(1f))
-                Text(
-                    when {
-                        s.perappManaged -> "已接管按应用规则"
-                        s.perappBackedUp -> "按应用规则生效中"
-                        else -> "默认按应用规则"
-                    },
-                    color = if (s.perappManaged) FlareGreen else FlareDim,
-                    fontSize = 11.sp
-                )
+                if (!onlyResolution) {
+                    Text(
+                        when {
+                            s.perappManaged -> "已接管按应用规则"
+                            s.perappBackedUp -> "按应用规则生效中"
+                            else -> "默认按应用规则"
+                        },
+                        color = if (s.perappManaged) FlareGreen else FlareDim,
+                        fontSize = 11.sp
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
-            Text("当前模式", color = FlareDim, fontSize = 11.sp)
+            Text(if (onlyResolution) "当前状态" else "当前模式", color = FlareDim, fontSize = 11.sp)
             AnimatedContent(
                 targetState = when {
+                    onlyResolution -> "仅分辨率模式"
                     applying != null -> "切换到${UperfStore.labelOf(applying)}…"
                     s.mode.isBlank() -> "未知"
                     else -> UperfStore.labelOf(s.mode)
@@ -1079,6 +1125,7 @@ private fun GamesPage(
     ratios: Map<String, String>,
     modes: Map<String, String>,
     pendingRestore: PendingRestore?,
+    schedulerAvailable: Boolean,
     onToggleStyle: () -> Unit,
     onAdd: () -> Unit,
     onOpenConsole: (String, Rect) -> Unit,
@@ -1141,6 +1188,7 @@ private fun GamesPage(
                         pkg = pkg,
                         ratioLabel = ratios[pkg] ?: DEFAULT_RATIO.label,
                         mode = modes[pkg] ?: GLOBAL_MODE,
+                        schedulerAvailable = schedulerAvailable,
                         modifier = Modifier.animateItem(),
                         onClick = { origin -> onOpenConsole(pkg, origin) }
                     )
@@ -1156,6 +1204,7 @@ private fun GamesPage(
                         pkg = pkg,
                         ratioLabel = ratios[pkg] ?: DEFAULT_RATIO.label,
                         mode = modes[pkg] ?: GLOBAL_MODE,
+                        schedulerAvailable = schedulerAvailable,
                         modifier = Modifier.animateItem(),
                         onClick = { origin -> onOpenConsole(pkg, origin) }
                     )
@@ -1170,6 +1219,7 @@ private fun GameCard(
     pkg: String,
     ratioLabel: String,
     mode: String,
+    schedulerAvailable: Boolean,
     modifier: Modifier = Modifier,
     onClick: (Rect) -> Unit
 ) {
@@ -1228,7 +1278,12 @@ private fun GameCard(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MiniBadge(ratioLabel, FlareAccent)
-                MiniBadge(if (mode == GLOBAL_MODE) "跟随全局" else UperfStore.labelOf(mode), FlareViolet)
+                MiniBadge(
+                    if (!schedulerAvailable) "仅分辨率"
+                    else if (mode == GLOBAL_MODE) "跟随全局"
+                    else UperfStore.labelOf(mode),
+                    FlareViolet
+                )
             }
         }
         if (ripple.value < 1f) {
@@ -1265,6 +1320,7 @@ private fun GameRow(
     pkg: String,
     ratioLabel: String,
     mode: String,
+    schedulerAvailable: Boolean,
     modifier: Modifier = Modifier,
     onClick: (Rect) -> Unit
 ) {
@@ -1296,7 +1352,12 @@ private fun GameRow(
             Text(label, color = FlareText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MiniBadge(ratioLabel, FlareAccent)
-                MiniBadge(if (mode == GLOBAL_MODE) "跟随全局" else UperfStore.labelOf(mode), FlareViolet)
+                MiniBadge(
+                    if (!schedulerAvailable) "仅分辨率"
+                    else if (mode == GLOBAL_MODE) "跟随全局"
+                    else UperfStore.labelOf(mode),
+                    FlareViolet
+                )
             }
         }
         Icon(Icons.Rounded.PlayArrow, contentDescription = "启动", tint = FlareDim)
@@ -1320,6 +1381,7 @@ private fun SettingsPage(
     defaultRecord: Boolean,
     defaultMode: String,
     appearance: String,
+    schedulerAvailable: Boolean,
     onToggleDefaultRecord: () -> Unit,
     onDefaultModeChange: (String) -> Unit,
     onAppearanceChange: (String) -> Unit,
@@ -1345,9 +1407,13 @@ private fun SettingsPage(
         SettingsCard {
             Column(Modifier.padding(16.dp)) {
                 Text("默认恢复模式", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("游戏退出后自动恢复到这个模式", color = FlareDim, fontSize = 11.sp)
-                Spacer(Modifier.height(10.dp))
-                DefaultModeRow(defaultMode, onDefaultModeChange)
+                if (schedulerAvailable) {
+                    Text("游戏退出后自动恢复到这个模式", color = FlareDim, fontSize = 11.sp)
+                    Spacer(Modifier.height(10.dp))
+                    DefaultModeRow(defaultMode, onDefaultModeChange)
+                } else {
+                    Text("仅分辨率模式（Uperf 模块已禁用），无需设置恢复模式", color = FlareDim, fontSize = 11.sp)
+                }
             }
         }
         SettingsCard {
@@ -1383,7 +1449,7 @@ private fun SettingsPage(
             Column(Modifier.padding(16.dp)) {
                 Text("关于", color = FlareText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                Text("Flare 性能调度器 1.6.11", color = FlareDim, fontSize = 12.sp)
+                Text("Flare 性能调度器 1.6.12", color = FlareDim, fontSize = 12.sp)
                 Text("模块：lolm_169_auto · Uperf Game Turbo", color = FlareDim, fontSize = 11.sp)
             }
         }
@@ -1452,6 +1518,7 @@ private fun LaunchConsole(
     cleanWechat: Boolean,
     record: Boolean,
     defaultMode: String,
+    schedulerAvailable: Boolean,
     originRect: Rect?,
     onLaunch: (String, String, Boolean, Boolean) -> Unit,
     onDismiss: (String, String, Boolean, Boolean) -> Unit,
@@ -1594,6 +1661,7 @@ private fun LaunchConsole(
                             ratioLabel = ratio,
                             selectedMode = selectedMode,
                             defaultMode = defaultMode,
+                            schedulerAvailable = schedulerAvailable,
                             record = recordEnabled,
                             fillHeight = false,
                             onRemove = onRemove,
@@ -1610,6 +1678,7 @@ private fun LaunchConsole(
                             clean = clean,
                             record = recordEnabled,
                             defaultMode = defaultMode,
+                            schedulerAvailable = schedulerAvailable,
                             scrollable = false,
                             onRatio = { ratio = it },
                             onMode = { selectedMode = it },
@@ -1635,6 +1704,7 @@ private fun LaunchConsole(
                             ratioLabel = ratio,
                             selectedMode = selectedMode,
                             defaultMode = defaultMode,
+                            schedulerAvailable = schedulerAvailable,
                             record = recordEnabled,
                             fillHeight = true,
                             onRemove = onRemove,
@@ -1652,6 +1722,7 @@ private fun LaunchConsole(
                             clean = clean,
                             record = recordEnabled,
                             defaultMode = defaultMode,
+                            schedulerAvailable = schedulerAvailable,
                             scrollable = true,
                             onRatio = { ratio = it },
                             onMode = { selectedMode = it },
@@ -1681,6 +1752,7 @@ private fun ConsoleHero(
     ratioLabel: String,
     selectedMode: String,
     defaultMode: String,
+    schedulerAvailable: Boolean,
     record: Boolean,
     fillHeight: Boolean,
     onRemove: () -> Unit,
@@ -1722,8 +1794,13 @@ private fun ConsoleHero(
         Text(pkg, color = FlareDim, fontSize = 11.sp)
         Spacer(Modifier.height(18.dp))
         ConsoleSummaryRow("显示比例", ratioLabel)
-        ConsoleSummaryRow("性能模式", if (selectedMode == GLOBAL_MODE) "跟随全局" else UperfStore.labelOf(selectedMode))
-        ConsoleSummaryRow("退出恢复", UperfStore.labelOf(defaultMode))
+        ConsoleSummaryRow(
+            "性能模式",
+            if (!schedulerAvailable) "仅分辨率模式"
+            else if (selectedMode == GLOBAL_MODE) "跟随全局"
+            else UperfStore.labelOf(selectedMode)
+        )
+        ConsoleSummaryRow("退出恢复", if (!schedulerAvailable) "仅分辨率模式" else UperfStore.labelOf(defaultMode))
         ConsoleSummaryRow("记录战报", if (record) "开启" else "关闭")
         if (fillHeight) {
             Spacer(Modifier.weight(1f))
@@ -1756,6 +1833,7 @@ private fun ConsoleSettings(
     clean: Boolean,
     record: Boolean,
     defaultMode: String,
+    schedulerAvailable: Boolean,
     scrollable: Boolean,
     onRatio: (String) -> Unit,
     onMode: (String) -> Unit,
@@ -1780,24 +1858,32 @@ private fun ConsoleSettings(
         Spacer(Modifier.height(18.dp))
 
         SectionTitle("性能模式")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SelectChip("跟随全局", selectedMode == GLOBAL_MODE) { onMode(GLOBAL_MODE) }
-            UperfStore.modes.forEach { m ->
-                SelectChip(
-                    label = m.label,
-                    selected = selectedMode == m.value,
-                    accent = modeVisual(m.value).accent,
-                    onClick = { onMode(m.value) }
-                )
+        if (schedulerAvailable) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SelectChip("跟随全局", selectedMode == GLOBAL_MODE) { onMode(GLOBAL_MODE) }
+                UperfStore.modes.forEach { m ->
+                    SelectChip(
+                        label = m.label,
+                        selected = selectedMode == m.value,
+                        accent = modeVisual(m.value).accent,
+                        onClick = { onMode(m.value) }
+                    )
+                }
             }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (selectedMode == GLOBAL_MODE) "使用当前全局模式，不额外切换"
+                else "启动时切到${UperfStore.labelOf(selectedMode)}，退出自动恢复到${UperfStore.labelOf(defaultMode)}",
+                color = FlareDim,
+                fontSize = 11.sp
+            )
+        } else {
+            Text(
+                "仅分辨率模式：Uperf 模块已禁用，启动和退出时不会切换性能调度",
+                color = FlareDim,
+                fontSize = 11.sp
+            )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (selectedMode == GLOBAL_MODE) "使用当前全局模式，不额外切换"
-            else "启动时切到${UperfStore.labelOf(selectedMode)}，退出自动恢复到${UperfStore.labelOf(defaultMode)}",
-            color = FlareDim,
-            fontSize = 11.sp
-        )
         Spacer(Modifier.height(20.dp))
 
         SectionTitle("启动选项")

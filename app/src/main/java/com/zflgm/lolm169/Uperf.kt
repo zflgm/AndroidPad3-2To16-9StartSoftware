@@ -39,6 +39,11 @@ data class PendingRestore(
  */
 object UperfStore {
 
+    @Volatile
+    private var moduleAvailable = true
+
+    fun isModuleAvailable(): Boolean = moduleAvailable
+
     private const val MODE_FILE = "/sdcard/Android/yc/uperf/cur_powermode.txt"
     private const val PERAPP_FILE = "/sdcard/Android/yc/uperf/perapp_powermode.txt"
     private const val PERAPP_BACKUP = "$PERAPP_FILE.flare-backup"
@@ -66,10 +71,12 @@ object UperfStore {
                 "pidof uperf 2>/dev/null; echo '###C###'; " +
                 "test -f $PERAPP_FILE && echo yes; echo '###D###'; " +
                 "test -f $PERAPP_BACKUP && echo yes; echo '###E###'; " +
-                "head -n 1 $PERAPP_FILE 2>/dev/null"
+                "head -n 1 $PERAPP_FILE 2>/dev/null; echo '###F###'; " +
+                "test -f /data/adb/modules/uperf/disable && echo disabled; " +
+                "test -f /data/adb/modules/uperf/remove && echo removed"
         ) ?: return SchedulerSnapshot("", false, false, "")
 
-        val parts = raw.split("###A###", "###B###", "###C###", "###D###", "###E###")
+        val parts = raw.split("###A###", "###B###", "###C###", "###D###", "###E###", "###F###")
         val mode = parts.getOrNull(0)?.trim().orEmpty()
         val prop = parts.getOrNull(1).orEmpty()
         val pid = parts.getOrNull(2)?.trim().orEmpty()
@@ -78,10 +85,14 @@ object UperfStore {
             ?.removePrefix("version=")
             ?.trim()
             .orEmpty()
+        val flags = parts.getOrNull(6).orEmpty()
+        val disabled = flags.contains("disabled") || flags.contains("removed")
+        val available = prop.contains("id=uperf") && !disabled
+        moduleAvailable = available
         return SchedulerSnapshot(
             mode = mode,
-            available = prop.contains("id=uperf"),
-            running = pid.isNotEmpty(),
+            available = available,
+            running = available && pid.isNotEmpty(),
             version = version,
             perappExists = parts.getOrNull(3)?.trim() == "yes",
             perappBackedUp = parts.getOrNull(4)?.trim() == "yes",

@@ -10,7 +10,17 @@ STATE=/data/local/tmp/lolm_169_launcher.state
 GOVSTATE=/data/local/tmp/lolm_169_gov.state
 UPERFSTATE=/data/local/tmp/lolm_169_uperf.state
 SESSION_CUR=/data/local/tmp/lolm_169_session.current
-UPERF_INIT=/data/adb/modules/uperf/script/initsvc.sh
+UPERF_MOD=/data/adb/modules/uperf
+UPERF_INIT=$UPERF_MOD/script/initsvc.sh
+
+uperf_enabled() {
+  [ -f "$UPERF_MOD/module.prop" ] || return 1
+  grep -q '^id=uperf$' "$UPERF_MOD/module.prop" 2>/dev/null || return 1
+  [ -f "$UPERF_MOD/disable" ] && return 1
+  [ -f "$UPERF_MOD/remove" ] && return 1
+  [ -f /data/powercfg.sh ] || return 1
+  return 0
+}
 
 if [ -f "$PIDFILE" ]; then
   old=$($CAT "$PIDFILE")
@@ -37,7 +47,9 @@ fi
 
 if [ -f "$UPERFSTATE" ]; then
   rm -f "$UPERFSTATE"
-  $NOHUP $SH "$UPERF_INIT" >/dev/null 2>&1 &
+  if uperf_enabled; then
+    $NOHUP $SH "$UPERF_INIT" >/dev/null 2>&1 &
+  fi
 fi
 
 rm -f "$STATE"

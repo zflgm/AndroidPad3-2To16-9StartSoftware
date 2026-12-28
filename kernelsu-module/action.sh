@@ -29,9 +29,20 @@ SESSION_CUR=/data/local/tmp/lolm_169_session.current
 SESSION_ROOT=/data/local/tmp/lolm_sessions
 SIZEFILE=/data/local/tmp/lolm_169_size
 DEFAULT_SIZE=1715x3048
-UPERF_INIT=/data/adb/modules/uperf/script/initsvc.sh
+UPERF_MOD=/data/adb/modules/uperf
+UPERF_INIT=$UPERF_MOD/script/initsvc.sh
 MODE_FILE=/sdcard/Android/yc/uperf/cur_powermode.txt
 PERAPP_FILE=/sdcard/Android/yc/uperf/perapp_powermode.txt
+
+# Uperf 模块被禁用/移除后，自动退化为仅分辨率模式
+uperf_enabled() {
+  [ -f "$UPERF_MOD/module.prop" ] || return 1
+  grep -q '^id=uperf$' "$UPERF_MOD/module.prop" 2>/dev/null || return 1
+  [ -f "$UPERF_MOD/disable" ] && return 1
+  [ -f "$UPERF_MOD/remove" ] && return 1
+  [ -f /data/powercfg.sh ] || return 1
+  return 0
+}
 
 # Flare 托管模式下同步 perapp 的默认行，避免 Uperf 按旧规则把模式拉回去
 sync_managed_perapp() {
@@ -56,7 +67,9 @@ restore_governors() {
 start_uperf_if_needed() {
   if [ -f "$UPERFSTATE" ]; then
     rm -f "$UPERFSTATE"
-    $NOHUP $SH "$UPERF_INIT" >/dev/null 2>&1 &
+    if uperf_enabled; then
+      $NOHUP $SH "$UPERF_INIT" >/dev/null 2>&1 &
+    fi
   fi
 }
 
@@ -111,27 +124,31 @@ MODE_GAME=/data/local/tmp/lolm_169_game_mode
 PENDING=/data/local/tmp/lolm_169_pending_restore
 rm -f "$PENDING"
 
-prev_mode=$($CAT "$MODE_FILE" 2>/dev/null | tr -d ' \r\n')
-case "$prev_mode" in
-  powersave|balance|performance|fast|crazy) ;;
-  *) prev_mode=performance ;;
-esac
-
-if [ "$GAMEMODE" != "-" ] && [ "$GAMEMODE" != "global" ] && [ -f /data/powercfg.sh ]; then
-  case "$GAMEMODE" in
-    powersave|balance|performance|fast) MODE_ACTION="$GAMEMODE" ;;
-    crazy) MODE_ACTION="pedestal" ;;
-    *) MODE_ACTION="" ;;
+if uperf_enabled; then
+  prev_mode=$($CAT "$MODE_FILE" 2>/dev/null | tr -d ' \r\n')
+  case "$prev_mode" in
+    powersave|balance|performance|fast|crazy) ;;
+    *) prev_mode=performance ;;
   esac
-  if [ -n "$MODE_ACTION" ]; then
-    echo "$GAMEMODE" > "$MODE_GAME"
-    sync_managed_perapp "$GAMEMODE"
-    $SH /data/powercfg.sh "$MODE_ACTION"
-  fi
-fi
 
-# “跟随全局”启动也要记录启动前模式，退出时同样执行“游戏退出后恢复”
-[ -f "$MODE_GAME" ] || echo "$prev_mode" > "$MODE_GAME"
+  if [ "$GAMEMODE" != "-" ] && [ "$GAMEMODE" != "global" ]; then
+    case "$GAMEMODE" in
+      powersave|balance|performance|fast) MODE_ACTION="$GAMEMODE" ;;
+      crazy) MODE_ACTION="pedestal" ;;
+      *) MODE_ACTION="" ;;
+    esac
+    if [ -n "$MODE_ACTION" ]; then
+      echo "$GAMEMODE" > "$MODE_GAME"
+      sync_managed_perapp "$GAMEMODE"
+      $SH /data/powercfg.sh "$MODE_ACTION"
+    fi
+  fi
+
+  # “跟随全局”启动也要记录启动前模式，退出时同样执行“游戏退出后恢复”
+  [ -f "$MODE_GAME" ] || echo "$prev_mode" > "$MODE_GAME"
+else
+  rm -f "$MODE_GAME" "$PENDING"
+fi
 
 # 会话采样
 if [ "$MONITOR" = "1" ]; then

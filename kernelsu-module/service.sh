@@ -20,7 +20,12 @@ fi
 
 if [ -f "$UPERFSTATE" ]; then
   rm -f "$UPERFSTATE"
-  /system/bin/nohup /system/bin/sh /data/adb/modules/uperf/script/initsvc.sh >/dev/null 2>&1 &
+  if [ -f /data/adb/modules/uperf/module.prop ] && \
+     grep -q '^id=uperf$' /data/adb/modules/uperf/module.prop 2>/dev/null && \
+     [ ! -f /data/adb/modules/uperf/disable ] && \
+     [ ! -f /data/adb/modules/uperf/remove ]; then
+    /system/bin/nohup /system/bin/sh /data/adb/modules/uperf/script/initsvc.sh >/dev/null 2>&1 &
+  fi
 fi
 
 rm -f /data/local/tmp/lolm_169_launcher.pid

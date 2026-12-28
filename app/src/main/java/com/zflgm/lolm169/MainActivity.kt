@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private var defaultMode by mutableStateOf(DEFAULT_MODE)
     private var appearance by mutableStateOf("dark")
     private var pendingRestore by mutableStateOf<PendingRestore?>(null)
+    private var resumeTick by mutableStateOf(0)
 
     private val pickApp = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != RESULT_OK) return@registerForActivityResult
@@ -158,6 +159,7 @@ class MainActivity : ComponentActivity() {
                     defaultMode = defaultMode,
                     appearance = appearance,
                     pendingRestore = pendingRestore,
+                    refreshTick = resumeTick,
                     onToggleDefaultRecord = {
                         defaultRecord = !defaultRecord
                         prefs.edit().putBoolean("monitor", defaultRecord).apply()
@@ -256,7 +258,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        thread { pendingRestore = UperfStore.pendingRestore() }
+        resumeTick += 1
+        thread {
+            UperfStore.load()
+            pendingRestore = UperfStore.pendingRestore()
+        }
     }
 
     private fun saveApps() {
@@ -309,7 +315,8 @@ class MainActivity : ComponentActivity() {
         saveApp(pkg, ratioLabel, mode, clean, record)
         thread {
             val monitorArg = if (record) "1" else "0"
-            val modeArg = if (mode == GLOBAL_MODE) "-" else mode
+            val schedulerAvailable = UperfStore.load().available
+            val modeArg = if (!schedulerAvailable || mode == GLOBAL_MODE) "-" else mode
             val cleanCmd = if (clean) "$CLEAN_MM_CMD; " else ""
             val ok = runRoot(cleanCmd + "sh $MODULE_ACTION $pkg $ratioArg $monitorArg $modeArg")
             runOnUiThread {
